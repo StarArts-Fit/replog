@@ -164,7 +164,7 @@ var INSTRUCTIONS = {
 
 </script>
 <style>
-  :root { --bg:#0F1214; --card:#1A1F23; --line:#2C3338; --text:#F2F4F5; --muted:#A3ADB5; --soft:#C9D1D7; --acc:#C6F432; --err:#FF8A80; }
+  :root { --bg:#0F1214; --card:#1A1F23; --line:#2C3338; --text:#F2F4F5; --muted:#A3ADB5; --soft:#C9D1D7; --acc:#C6F432; --live:#FFC531; --err:#FF8A80; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
   main { max-width: 480px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
@@ -189,6 +189,7 @@ var INSTRUCTIONS = {
   input[type=range] { height: 36px; padding: 0; accent-color: var(--acc); background: transparent; border: 0; }
   button { height: 54px; border-radius: 14px; border: 0; font-size: 17px; font-weight: 600; font-family: inherit; cursor: pointer; width: 100%; }
   .primary { background: var(--acc); color: #0F1214; }
+  .primary.live { background: var(--live); }   /* set in progress: yellow */
   .secondary { background: transparent; color: var(--text); border: 1px solid var(--acc); }
   .ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 500; }
   .light { background: var(--text); color: #0F1214; }
@@ -235,6 +236,23 @@ var INSTRUCTIONS = {
   .pw { position: relative; }
   .pw input { padding-right: 76px; }
   .pwbtn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: auto; height: 40px; padding: 0 12px; background: transparent; color: var(--acc); font-size: 15px; font-weight: 600; border-radius: 10px; }
+  /* repeat last workout / plan */
+  .rp { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+  .rp:last-child { border-bottom: 0; }
+  .rp .nm { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; }
+  .rp .nm small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; margin-top: 2px; }
+  .rp .no { width: 24px; flex: 0 0 24px; color: var(--acc); font-weight: 700; font-size: 15px; }
+  .mini { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 10px; background: var(--bg); color: var(--soft); border: 1px solid var(--line); font-size: 16px; font-weight: 600; padding: 0; }
+  .rpf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-left: 36px; }
+  .rpf label { font-size: 11px; gap: 3px; color: var(--muted); }
+  .rpf input, .rpf select { height: 42px; font-size: 17px; font-weight: 600; padding: 0 10px; }
+  .rpf .wide { grid-column: 1 / 4; }
+  .pi { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; height: auto; border-radius: 0; font-weight: 400; font-size: 15px; }
+  .pi:last-child { border-bottom: 0; }
+  .pi small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .pi.next { background: rgba(198,244,50,.08); }
+  .pi.done { color: var(--muted); }
+  .pi .st { width: 22px; flex: 0 0 22px; color: var(--acc); font-weight: 700; }
   .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .tabs button { height: 40px; font-size: 14px; font-weight: 600; background: var(--card); color: var(--soft); border: 1px solid var(--line); border-radius: 10px; }
   .tabs button.on { background: var(--acc); color: #0F1214; border-color: var(--acc); }
@@ -323,6 +341,17 @@ var INSTRUCTIONS = {
   </div>
   <div style="flex:1"></div>
   <button class="ghost" id="b-reports-home">📊 Reports</button>
+</section>
+
+<!-- REPEAT LAST WORKOUT -->
+<section id="s-repeat">
+  <div class="row"><button class="icon" id="b-rp-back" aria-label="Back">‹</button><div><div class="muted" id="rp-when"></div><h2>Repeat last workout?</h2></div></div>
+  <p class="muted">Same activities, order, weight, reps and sets as last time. Change, reorder, remove or add before you start.</p>
+  <div class="list" id="rp-list"></div>
+  <button class="ghost" id="b-rp-add">+ Add activity</button>
+  <div style="flex:1"></div>
+  <button class="primary" id="b-rp-yes" style="height:60px;font-size:18px">Yes · start with this plan</button>
+  <button class="ghost" id="b-rp-no">No · choose as I go</button>
 </section>
 
 <!-- SETTINGS -->
@@ -453,12 +482,15 @@ var INSTRUCTIONS = {
 
 <!-- PICK MACHINE -->
 <section id="s-pick">
-  <div class="row"><button class="icon" data-go="back" aria-label="Back">‹</button><div><div class="muted">Choose machine</div><h2 id="p-sub">Workout in progress</h2></div></div>
+  <div class="row"><button class="icon" data-go="back" aria-label="Back">‹</button><div><div class="muted" id="p-head">Choose machine</div><h2 id="p-sub">Workout in progress</h2></div></div>
+  <div id="p-plan"></div>
   <input id="f-search" type="search" placeholder="Search machines">
   <div id="m-list"></div>
+  <div id="p-actions" style="display:flex;flex-direction:column;gap:16px">
   <button class="ghost" id="b-reports-pick">📊 This workout so far</button>
   <button class="ghost" id="b-finish-pick">Finish workout</button>
   <button class="danger" id="b-cancel-pick">Cancel workout</button>
+  </div>
 </section>
 
 <!-- PLAN -->
@@ -469,6 +501,7 @@ var INSTRUCTIONS = {
     <label>Reps per set<input id="f-reps" class="big" type="number" inputmode="numeric" value="12"></label>
     <label>Sets<input id="f-sets" class="big" type="number" inputmode="numeric" value="3"></label>
   </div>
+  <p class="acc" id="pl-last" style="font-size:14px"></p>
   <p class="muted" id="pl-note"></p>
   <div id="pl-cardio" style="display:none">
     <label><span id="pl-unit">Speed</span><input id="f-setting" class="big" type="number" inputmode="decimal"></label>
@@ -640,11 +673,13 @@ function boot() {
   call('init', { user_id: S.user_id }).then(function (o) {
     busy(false);
     DATA.machines = o.machines; DATA.lookup = o.lookup; DATA.kg = o.latestWeightKg; DATA.lb = o.latestWeightLb; DATA.week = o.week; DATA.user = o.user; DATA.goals = o.goals || [];
+    DATA.recent = o.recent || null;   // null = Code.gs not yet updated
     if (o.user) S.name = o.user.full_name;
     save(); renderHome();
     if (S.current && S.current.start && !S.current.end) { renderActive(); show('active'); }
     else if (S.current && S.current.end) { renderLog(); show('log'); }
     else if (S.workout) { renderPick(); show('pick'); }
+    else if (S.proposal) { S.pickFor = null; save(); renderRepeat(); show('repeat'); }
     else if (DATA.user && !DATA.user.birth_year && !DATA.user.height_in && !S.profileAsked) { S.profileAsked = true; save(); openProfile(true); }
     else show('home');
   }).catch(function (e) { busy(false); toast(e.message, true); if (!S.token) show('setup'); });
@@ -881,17 +916,116 @@ $('b-weight').onclick = function () {
 $('b-start').onclick = function () {
   if (S.workout) { renderPick(); show('pick'); return; }
   if (!DATA.kg) { toast('Add your body weight first — calories need it.', true); return; }
+  var lw = DATA.recent && DATA.recent.lastWorkout;
+  var items = lw ? (lw.items || []).filter(function (it) { return machineOf(it.machine_id); }) : [];
+  if (items.length) {   // offer last workout as a plan; "No" goes to the normal machine list
+    S.proposal = { d: lw.d, items: items.map(function (it) { return planItem(machineOf(it.machine_id), it); }) };
+    save(); renderRepeat(); show('repeat'); return;
+  }
+  startNewWorkout(null);
+};
+// Creates the workout row; with a plan, opens its first activity, otherwise the machine list.
+function startNewWorkout(plan) {
   busy(true, 'Starting…');
   call('startWorkout', { user_id: S.user_id, start: new Date().toISOString() }).then(function (o) {
-    busy(false); S.workout = { id: o.workout_id, start: new Date().toISOString(), count: 0 }; save();
-    renderPick(); show('pick');
+    busy(false); S.workout = { id: o.workout_id, start: new Date().toISOString(), count: 0, plan: plan }; S.proposal = null; save();
+    var i = nextPlanIdx();
+    if (i >= 0) openPlanItem(i); else { $('f-search').value = ''; renderPick(); show('pick'); }
   }).catch(function (e) { busy(false); toast(e.message, true); });
+}
+
+/* ---------- repeat last workout + last-used values ---------- */
+function machineOf(id) { return (DATA.machines || []).find(function (m) { return m.machine_id === id; }) || null; }
+function lastFor(m) { return (DATA.recent && DATA.recent.lastByMachine && DATA.recent.lastByMachine[m.machine_id]) || null; }
+// A plan entry (also the pre-fill for the plan screen) from a saved activity {load, reps, sets, note}
+function planItem(m, rec) {
+  var it = { machine_id: m.machine_id, load: null, reps: null, sets: null, setting: null, effort: null, done: false };
+  if (!rec) return it;
+  var key = lookupKey(m);
+  if (isStrength(m)) { it.load = rec.load; it.reps = rec.reps; it.sets = rec.sets; }
+  if (key === 'Elliptical') it.effort = /vigorous/i.test(rec.note || '') ? '9' : (/moderate/i.test(rec.note || '') ? '5' : null);
+  else if (key) it.setting = n(rec.note);
+  return it;
+}
+function itemText(it, m) {
+  var key = lookupKey(m);
+  if (isStrength(m)) return (it.load ? it.load + ' lb · ' : '') + (it.sets || '–') + ' × ' + (it.reps || '–');
+  if (key === 'Elliptical') return it.effort === '9' ? 'Vigorous effort' : (it.effort === '5' ? 'Moderate effort' : '');
+  if (key) return it.setting != null ? it.setting + ' ' + unitFor(key) : '';
+  return '';
+}
+function renderRepeat() {
+  var P = S.proposal; if (!P) return;
+  $('rp-when').textContent = 'Last workout · ' + shortDate(P.d) + ' · ' + P.items.length + ' activit' + (P.items.length === 1 ? 'y' : 'ies');
+  $('rp-list').innerHTML = P.items.map(function (it, i) {
+    var m = machineOf(it.machine_id), key = lookupKey(m), f = '';
+    var inp = function (fld, label, v, mode) { return '<label>' + label + '<input type="number" inputmode="' + mode + '" data-i="' + i + '" data-f="' + fld + '" value="' + (v == null ? '' : v) + '"></label>'; };
+    if (isStrength(m)) f = inp('load', 'Weight (lb)', it.load, 'decimal') + inp('reps', 'Reps', it.reps, 'numeric') + inp('sets', 'Sets', it.sets, 'numeric');
+    else if (key === 'Elliptical') f = '<label class="wide">Effort<select data-i="' + i + '" data-f="effort"><option value="5"' + (it.effort !== '9' ? ' selected' : '') + '>Moderate</option><option value="9"' + (it.effort === '9' ? ' selected' : '') + '>Vigorous</option></select></label>';
+    else if (key) f = '<label class="wide">' + (unitFor(key) === 'mph' ? 'Speed (mph)' : 'Average watts') + '<input type="number" inputmode="decimal" data-i="' + i + '" data-f="setting" value="' + (it.setting == null ? '' : it.setting) + '"></label>';
+    return '<div class="rp"><div class="row" style="gap:8px"><span class="no">' + (i + 1) + '</span><span class="nm">' + esc(m.name) +
+      (f ? '' : '<small>Effort rated after you finish</small>') + '</span>' +
+      '<button class="mini" data-mv="-1" data-i="' + i + '" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+      '<button class="mini" data-mv="1" data-i="' + i + '" aria-label="Move down"' + (i === P.items.length - 1 ? ' disabled' : '') + '>↓</button>' +
+      '<button class="mini" data-del="' + i + '" aria-label="Remove">✕</button></div>' + (f ? '<div class="rpf">' + f + '</div>' : '') + '</div>';
+  }).join('') || '<div class="item"><span class="muted">No activities in the plan. Add one, or tap No to choose as you go.</span></div>';
+  $('b-rp-yes').disabled = !P.items.length;
+}
+$('rp-list').addEventListener('input', function (e) {
+  var el = e.target, i = el.getAttribute('data-i'), f = el.getAttribute('data-f'); if (i == null || !f || !S.proposal) return;
+  S.proposal.items[+i][f] = f === 'effort' ? el.value : n(el.value); save();
+});
+$('rp-list').addEventListener('change', function (e) { var el = e.target; if (el.getAttribute('data-f') === 'effort' && S.proposal) { S.proposal.items[+el.getAttribute('data-i')].effort = el.value; save(); } });
+$('rp-list').addEventListener('click', function (e) {
+  var P = S.proposal; if (!P) return;
+  var mv = e.target.closest('[data-mv]'), del = e.target.closest('[data-del]');
+  if (mv) { var i = +mv.getAttribute('data-i'), j = i + +mv.getAttribute('data-mv'); if (j < 0 || j >= P.items.length) return; var t = P.items[i]; P.items[i] = P.items[j]; P.items[j] = t; save(); renderRepeat(); }
+  if (del) { P.items.splice(+del.getAttribute('data-del'), 1); save(); renderRepeat(); }
+});
+$('b-rp-add').onclick = function () { S.pickFor = 'plan'; save(); $('f-search').value = ''; renderPick(); show('pick'); };
+$('b-rp-back').onclick = function () { S.proposal = null; save(); renderHome(); show('home'); };
+$('b-rp-no').onclick = function () { S.proposal = null; save(); startNewWorkout(null); };
+$('b-rp-yes').onclick = function () {
+  if (!S.proposal || !S.proposal.items.length) return;
+  startNewWorkout(S.proposal.items.map(function (it) { var c = Object.assign({}, it); c.done = false; return c; }));
+};
+
+// Plan during the workout
+function nextPlanIdx() {
+  var p = S.workout && S.workout.plan; if (!p) return -1;
+  for (var i = 0; i < p.length; i++) if (!p[i].done) return i;
+  return -1;
+}
+function openPlanItem(i) {
+  var it = S.workout.plan[i], m = machineOf(it.machine_id);
+  if (!m) { it.done = true; save(); var k = nextPlanIdx(); if (k >= 0) openPlanItem(k); else { renderPick(); show('pick'); } return; }
+  openPlan(m, { preset: it, planIdx: i });
+}
+function renderPlanCard() {
+  var p = S.workout && S.workout.plan;
+  if (S.pickFor === 'plan' || !p || !p.length) { $('p-plan').innerHTML = ''; return; }
+  var nx = nextPlanIdx(), done = p.filter(function (x) { return x.done; }).length;
+  $('p-plan').innerHTML = '<div class="row between" style="margin-bottom:8px"><h2 style="font-size:17px">Your plan</h2><span class="muted">' + done + ' of ' + p.length + ' done</span></div>' +
+    '<div class="list">' + p.map(function (it, i) {
+      var m = machineOf(it.machine_id) || { name: it.machine_id, category: '' };
+      return '<button class="pi' + (it.done ? ' done' : (i === nx ? ' next' : '')) + '" data-pi="' + i + '"><span class="st">' + (it.done ? '✓' : (i === nx ? '▶' : i + 1)) + '</span><span style="flex:1;min-width:0">' +
+        esc(m.name) + '<small>' + esc(itemText(it, m) || (it.done ? 'Done' : '')) + '</small></span>' + (it.done ? '' : '<span class="muted">›</span>') + '</button>';
+    }).join('') + '</div>' + (nx < 0 ? '<p class="muted" style="margin-top:8px">Plan done. Pick another machine below, or finish.</p>' : '<p class="muted" style="margin-top:8px">Or pick a different machine below.</p>');
+}
+$('p-plan').onclick = function (e) {
+  var b = e.target.closest('[data-pi]'); if (!b) return;
+  var i = +b.getAttribute('data-pi'); if (S.workout.plan[i].done) return;
+  openPlanItem(i);
 };
 
 /* ---------- pick machine ---------- */
 function renderPick() {
   var q = $('f-search').value.trim().toLowerCase();
-  $('p-sub').textContent = S.workout ? (S.workout.count ? S.workout.count + ' logged so far' : 'Workout started') : '';
+  var adding = S.pickFor === 'plan';
+  $('p-head').textContent = adding ? 'Add to plan' : 'Choose machine';
+  $('p-sub').textContent = adding ? 'Pick an activity' : (S.workout ? (S.workout.count ? S.workout.count + ' logged so far' : 'Workout started') : '');
+  $('p-actions').style.display = adding ? 'none' : 'flex';
+  renderPlanCard();
   var groups = {}, order = [];
   DATA.machines.forEach(function (m, i) {
     var hay = (m.name + ' ' + (m.aliases || '') + ' ' + (m.primary_muscles || '')).toLowerCase();
@@ -913,13 +1047,24 @@ function renderPick() {
 $('f-search').oninput = renderPick;
 $('m-list').onclick = function (e) {
   var b = e.target.closest('[data-m]'); if (!b) return;
-  openPlan(DATA.machines[+b.getAttribute('data-m')]);
+  var m = DATA.machines[+b.getAttribute('data-m')];
+  if (S.pickFor === 'plan') {   // adding to the proposed plan: last-used values, back to the plan
+    S.pickFor = null; if (S.proposal) S.proposal.items.push(planItem(m, lastFor(m))); save();
+    renderRepeat(); show('repeat'); toast(m.name + ' added'); return;
+  }
+  var p = S.workout && S.workout.plan, pi = -1;   // a machine that is still in the plan opens as that plan entry
+  if (p) for (var i = 0; i < p.length; i++) if (!p[i].done && p[i].machine_id === m.machine_id) { pi = i; break; }
+  if (pi >= 0) openPlanItem(pi); else openPlan(m);
 };
 $('b-finish-pick').onclick = function () { finishWorkout(); };
 
 /* ---------- plan ---------- */
-function openPlan(m, keepLoad) {
-  S.current = { machine: m, start: null, end: null }; save();
+// opts.preset: values to fill in (a plan entry); otherwise the values from the last time this machine was used.
+// opts.planIdx: which plan entry this is.
+function openPlan(m, opts) {
+  opts = opts || {};
+  S.current = { machine: m, start: null, end: null, planIdx: opts.planIdx != null ? opts.planIdx : null }; save();
+  var rec = lastFor(m), v = opts.preset || planItem(m, rec);
   $('pl-name').textContent = m.name; $('pl-cat').textContent = m.category;
   $('pl-art').innerHTML = machineArt(m, 140);
   $('pl-howto').innerHTML = howtoHtml(m);
@@ -927,8 +1072,14 @@ function openPlan(m, keepLoad) {
   $('pl-strength').style.display = strength ? 'grid' : 'none';
   $('pl-cardio').style.display = (key && key !== 'Elliptical') ? 'block' : 'none';
   $('pl-effort').style.display = key === 'Elliptical' ? 'block' : 'none';
-  if (key && key !== 'Elliptical') { var u = unitFor(key); $('pl-unit').textContent = u === 'mph' ? 'Speed (mph)' : 'Average watts'; $('f-setting').value = ''; }
-  if (!keepLoad) $('f-load').value = '';
+  if (key && key !== 'Elliptical') { var u = unitFor(key); $('pl-unit').textContent = u === 'mph' ? 'Speed (mph)' : 'Average watts'; $('f-setting').value = v.setting != null ? v.setting : ''; }
+  if (key === 'Elliptical') $('f-effort').value = v.effort || '5';
+  $('f-load').value = v.load != null ? v.load : '';
+  $('f-reps').value = v.reps != null ? v.reps : 12;
+  $('f-sets').value = v.sets != null ? v.sets : 3;
+  var p = S.workout && S.workout.plan, lastTxt = rec ? itemText(planItem(m, rec), m) : '';
+  $('pl-last').textContent = (opts.planIdx != null && p ? 'Plan ' + (opts.planIdx + 1) + ' of ' + p.length + (lastTxt ? ' · ' : '') : '') +
+    (lastTxt ? 'Last time (' + shortDate(rec.d) + '): ' + lastTxt : (rec || !DATA.recent ? '' : 'First time on this machine'));
   var notes = [];
   if (strength && m.load_type === 'plate-loaded') notes.push(m.sled_or_start_weight_lb ? 'Include the ' + m.sled_or_start_weight_lb + ' lb sled.' : 'Plates only — add the sled weight in the Machines tab if you know it.');
   if (strength && m.load_type === 'bodyweight') notes.push('Bodyweight: leave weight blank or enter added weight.');
@@ -1170,6 +1321,7 @@ function tick() {
   else { $('a-status').textContent = c.split ? 'Set ' + setNo + ' · lifting' : 'Recording'; $('a-dot').style.background = 'var(--acc)'; $('a-ring').style.borderColor = 'var(--acc)'; }
   $('b-set').textContent = t.phase === 'rest' ? '▶ Start set ' + setNo : 'Set ' + setNo + ' done · rest';
   $('b-set').disabled = !!t.paused;
+  $('b-set').classList.toggle('live', t.phase !== 'rest' && !t.paused);   // yellow while a set is being lifted
   $('b-pause').textContent = t.paused ? '▶ Resume' : '❚❚ Pause';
 }
 $('b-set').onclick = function () {
@@ -1229,10 +1381,16 @@ function saveSet(next) {
     busy(false);
     S.workout.count = (S.workout.count || 0) + 1;
     S.last = { machine: m, load: c.load };
+    // remember what was just done, so the next pick of this machine starts from it
+    var rec = { machine_id: m.machine_id, d: ds(new Date()), load: payload.load_lb === '' ? null : payload.load_lb,
+                reps: payload.reps === '' ? null : payload.reps, sets: payload.sets === '' ? null : payload.sets, note: c.settingText || '' };
+    if (DATA.recent) { DATA.recent.lastByMachine = DATA.recent.lastByMachine || {}; DATA.recent.lastByMachine[m.machine_id] = rec; }
+    if (c.planIdx != null && S.workout.plan && S.workout.plan[c.planIdx]) S.workout.plan[c.planIdx].done = true;
     liveClear(c.aid); S.current = null; save();
-    toast(m.name + ': ' + (o.kcal !== '' ? o.kcal + ' kcal' : 'saved') + (o.warning ? ' — ' + o.warning : ''));
-    if (next === 'same') { openPlan(m, true); $('f-load').value = ''; $('f-load').focus(); }
-    else if (next === 'next') { $('f-search').value = ''; renderPick(); show('pick'); }
+    var nx = nextPlanIdx(), nxm = nx >= 0 ? machineOf(S.workout.plan[nx].machine_id) : null;
+    toast(m.name + ': ' + (o.kcal !== '' ? o.kcal + ' kcal' : 'saved') + (o.warning ? ' — ' + o.warning : '') + (next === 'next' && nxm ? ' · Next: ' + nxm.name : ''));
+    if (next === 'same') { openPlan(m, { preset: planItem(m, rec) }); $('f-load').focus(); $('f-load').select(); }
+    else if (next === 'next') { if (nx >= 0) openPlanItem(nx); else { $('f-search').value = ''; renderPick(); show('pick'); } }
     else finishWorkout();
   }).catch(function (e) { busy(false); toast(e.message + ' Your entry is kept — tap Save again.', true); });
 }
@@ -1257,7 +1415,7 @@ function finishWorkout() {
       var mins = typeof s.duration_min === 'number' ? Math.floor(s.duration_min) + ':' + String(Math.round((s.duration_min % 1) * 60)).padStart(2, '0') : '';
       return '<div class="item"><span>' + esc(s.machine) + '<small>' + esc([d, mins].filter(Boolean).join(' · ')) + '</small></span><b>' + (typeof s.kcal === 'number' ? s.kcal : '–') + ' kcal</b></div>';
     }).join('') || '<div class="item"><span class="muted">No activities logged</span></div>';
-    S.workout = null; S.current = null; save();
+    S.workout = null; S.current = null; S.pickFor = null; save();
     call('week', { user_id: S.user_id }).then(function (r) { DATA.week = r.week; renderHome(); refreshGoals(); }).catch(function () {});
     var tgt = DATA.week && DATA.week.kcalTarget;
     $('u-pct').textContent = tgt && w.total_kcal ? Math.round(100 * w.total_kcal / tgt) + '% of your ' + tgt.toLocaleString() + ' kcal weekly target' : '';
@@ -1668,6 +1826,7 @@ $('b-ask-claude').onclick = function () {
 document.addEventListener('click', function (e) {
   var g = e.target.closest('[data-go]'); if (!g) return;
   var to = g.getAttribute('data-go');
+  if (to === 'back' && S.pickFor === 'plan') { S.pickFor = null; save(); renderRepeat(); show('repeat'); return; }
   if (to === 'back') to = S.workout ? 'home' : prev;
   if (to === 'home') renderHome();
   if (to === 'pick') renderPick();
