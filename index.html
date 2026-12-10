@@ -552,7 +552,7 @@ var INSTRUCTIONS = {
   <div class="row"><button class="icon" data-go="pick" aria-label="Back">‹</button><div><div class="muted" id="pl-cat"></div><h2 id="pl-name"></h2></div></div>
   <div id="pl-strength" class="grid2">
     <label style="grid-column:1/3">Total weight loaded (lb)<input id="f-load" class="big" type="number" inputmode="decimal"></label>
-    <label>Reps per set<input id="f-reps" class="big" type="number" inputmode="numeric" value="12"></label>
+    <label><span id="pl-reps-l">Reps per set</span><input id="f-reps" class="big" type="number" inputmode="numeric" value="12"></label>
     <label>Sets<input id="f-sets" class="big" type="number" inputmode="numeric" value="3"></label>
   </div>
   <p class="acc" id="pl-last" style="font-size:14px"></p>
@@ -605,7 +605,7 @@ var INSTRUCTIONS = {
 <section id="s-log">
   <div><p class="muted" id="l-ended"></p><h1>What did you do?</h1><p class="muted" id="l-sub"></p></div>
   <div class="grid2" id="l-strength">
-    <label>Reps per set<input id="f-lreps" class="big" type="number" inputmode="numeric"></label>
+    <label><span id="l-reps-l">Reps per set</span><input id="f-lreps" class="big" type="number" inputmode="numeric"></label>
     <label>Sets completed<input id="f-lsets" class="big" type="number" inputmode="numeric"></label>
   </div>
   <label id="l-rpe-wrap">How hard did it feel? <span id="l-rpe-v" class="acc">7</span> / 10
@@ -718,6 +718,10 @@ function unitFor(key) {
   var r = DATA.lookup.find(function (x) { return x.machine === key; });
   return r ? r.unit : '';
 }
+// Sled push / pull: a rep is one TRIP (one push down the turf or one pull back), not a step.
+// Trips are not counted in "lb lifted" (volume); the Code.gs leaves volume blank for these.
+function isTrips(m) { return !!m && (m.machine_id === 'M046' || /sled.*(push|pull)/i.test(String(m.name || ''))); }
+function repWord(m) { return isTrips(m) ? ' trips' : ''; }
 function isStrength(m) { return m.category !== 'Cardio' && m.category !== 'Flexibility'; }
 
 /* ---------- start-up ---------- */
@@ -1038,7 +1042,7 @@ function planItem(m, rec) {
 }
 function itemText(it, m) {
   var key = lookupKey(m);
-  if (isStrength(m)) return (it.load ? it.load + ' lb · ' : '') + (it.sets || '–') + ' × ' + (it.reps || '–');
+  if (isStrength(m)) return (it.load ? it.load + ' lb · ' : '') + (it.sets || '–') + ' × ' + (it.reps || '–') + repWord(m);
   if (key === 'Elliptical') return it.effort === '9' ? 'Vigorous effort' : (it.effort === '5' ? 'Moderate effort' : '');
   if (key) return it.setting != null ? it.setting + ' ' + unitFor(key) : '';
   return '';
@@ -1050,7 +1054,7 @@ function itemsHtml(items, opts) {
   return items.map(function (it, i) {
     var m = machineOf(it.machine_id) || { machine_id: it.machine_id, name: it.machine_id + ' (not in Machines)', category: 'Other' }, key = lookupKey(m), f = '';
     var inp = function (fld, label, v, mode) { return '<label>' + label + '<input type="number" inputmode="' + mode + '" data-i="' + i + '" data-f="' + fld + '" value="' + (v == null ? '' : v) + '"></label>'; };
-    if (isStrength(m)) f = inp('load', 'Weight (lb)', it.load, 'decimal') + inp('reps', 'Reps', it.reps, 'numeric') + inp('sets', 'Sets', it.sets, 'numeric');
+    if (isStrength(m)) f = inp('load', 'Weight (lb)', it.load, 'decimal') + inp('reps', isTrips(m) ? 'Trips' : 'Reps', it.reps, 'numeric') + inp('sets', 'Sets', it.sets, 'numeric');
     else if (key === 'Elliptical') f = '<label class="wide">Effort<select data-i="' + i + '" data-f="effort"><option value="5"' + (it.effort !== '9' ? ' selected' : '') + '>Moderate</option><option value="9"' + (it.effort === '9' ? ' selected' : '') + '>Vigorous</option></select></label>';
     else if (key) f = '<label class="wide">' + (unitFor(key) === 'mph' ? 'Speed (mph)' : 'Average watts') + '<input type="number" inputmode="decimal" data-i="' + i + '" data-f="setting" value="' + (it.setting == null ? '' : it.setting) + '"></label>';
     var sub = f ? '' : 'Effort rated after you finish';
@@ -1316,7 +1320,9 @@ function openPlan(m, opts) {
   $('pl-last').textContent = (opts.planIdx != null && p ? 'Plan ' + (opts.planIdx + 1) + ' of ' + p.length + (lastTxt ? ' · ' : '') : '') +
     (lastTxt ? 'Last time (' + shortDate(rec.d) + '): ' + lastTxt : (rec || !DATA.recent ? '' : 'First time on this machine'));
   var notes = [];
-  if (strength && m.load_type === 'plate-loaded') notes.push(m.sled_or_start_weight_lb ? 'Include the ' + m.sled_or_start_weight_lb + ' lb sled.' : 'Plates only — add the sled weight in the Machines tab if you know it.');
+  $('pl-reps-l').textContent = isTrips(m) ? 'Trips per set' : 'Reps per set';
+  if (isTrips(m)) notes.push('Count each push down the turf (or pull back) as 1 trip — not steps. Trips are not added to lb lifted.');
+  if (strength && m.load_type === 'plate-loaded' && m.sled_or_start_weight_lb) notes.push('Include the ' + m.sled_or_start_weight_lb + ' lb sled.');   // carriage weights are left blank on purpose: plates only
   if (strength && m.load_type === 'bodyweight') notes.push('Bodyweight: leave weight blank or enter added weight.');
   if (!strength && !key) notes.push('Calories use your effort rating after you finish.');
   $('pl-note').textContent = notes.join(' ');
@@ -1369,7 +1375,7 @@ $('b-copy-url').onclick = function () { copyText('wk-url', 'Web address'); };
 /* ---------- active ---------- */
 function planText(c) {
   if (c.settingText) return c.settingText;
-  if (c.load || c.reps) return (c.load ? c.load + ' lb · ' : '') + 'plan ' + (c.sets || '–') + ' × ' + (c.reps || '–');
+  if (c.load || c.reps) return (c.load ? c.load + ' lb · ' : '') + 'plan ' + (c.sets || '–') + ' × ' + (c.reps || '–') + repWord(c.machine);
   return '';
 }
 // RepLog sketch icons: 64x64, stroke-only, drawn for RepLog (original line art)
@@ -1584,6 +1590,7 @@ function renderLog() {
   if (p >= 1) times += ' · paused ' + clock(p);
   $('l-sub').textContent = c.machine.name + (planText(c) ? ' · ' + planText(c).replace('plan ', '') : '') + ' · ' + times;
   var strength = isStrength(c.machine);
+  $('l-reps-l').textContent = isTrips(c.machine) ? 'Trips per set' : 'Reps per set';
   $('l-strength').style.display = strength ? 'grid' : 'none';
   $('f-lreps').value = c.reps || '';
   $('f-lsets').value = usedSplit(c) ? c.setsDone : (c.sets || '');
@@ -2017,8 +2024,9 @@ function renderMachineReport() {
     var ss = by[id], m = machineById(id), tot = sumUp(ss), best = ss.reduce(function (mx, s) { return Math.max(mx, s.load || 0); }, 0), be = bestEver(id);
     var lastS = ss.slice().sort(function (a, b) { return (a.t || a.d) < (b.t || b.d) ? 1 : -1; })[0];
     return '<button class="item" data-rm="' + esc(id) + '"><span class="thumb">' + machineArt(m, 36) + '</span><span class="grow">' + esc(m.name) + '<small>' + ss.length + ' session' + (ss.length === 1 ? '' : 's') +
-      (best ? ' · best ' + best + ' lb' + (best === be ? ' ★' : '') + ' · last ' + (lastS.load || '–') + ' lb' : ' · ' + Math.round(tot.min) + ' min') + '</small></span><b>' + Math.round(tot.kcal) + ' kcal</b></button>';
-  }).join('') + '</div><p class="muted">★ = your best ever on that machine. Tap a machine for its progress chart.</p>';
+      (best ? ' · best ' + best + ' lb' + (best === be ? ' ★' : '') + ' · last ' + (lastS.load || '–') + ' lb' : ' · ' + Math.round(tot.min) + ' min') + '</small></span>' +
+      '<span style="text-align:right;flex:0 0 auto"><b>' + Math.round(tot.kcal) + ' kcal</b>' + (tot.vol ? '<small>' + fmtNum(tot.vol) + ' lb lifted</small>' : '') + '</span></button>';
+  }).join('') + '</div><p class="muted">★ = your best ever on that machine. Lb lifted = weight × reps × sets, added up over the period (sled trips are not counted). Tap a machine for its progress chart.</p>';
   R.text = 'RepLog machines — ' + r.a + ' to ' + r.b + filterText() + '\n' + ids.map(function (id) {
     var ss = by[id], tot = sumUp(ss), best = ss.reduce(function (mx, s) { return Math.max(mx, s.load || 0); }, 0);
     return '- ' + machineById(id).name + ': ' + ss.length + ' sessions' + (best ? ', best ' + best + ' lb (best ever ' + bestEver(id) + ' lb)' : '') + ', ' + Math.round(tot.min) + ' min, ' + Math.round(tot.kcal) + ' kcal, volume ' + Math.round(tot.vol) + ' lb';
