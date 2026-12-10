@@ -247,6 +247,14 @@ var INSTRUCTIONS = {
   .rpf label { font-size: 11px; gap: 3px; color: var(--muted); }
   .rpf input, .rpf select { height: 42px; font-size: 17px; font-weight: 600; padding: 0 10px; }
   .rpf .wide { grid-column: 1 / 4; }
+  .ch { display: flex; align-items: center; gap: 12px; padding: 14px; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; height: auto; border-radius: 0; font-weight: 600; font-size: 16px; }
+  .ch:last-child { border-bottom: 0; }
+  .ch small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 3px; line-height: 1.35; }
+  .ch .ic { width: 40px; height: 40px; flex: 0 0 40px; border-radius: 12px; background: var(--bg); color: var(--acc); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .ck { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--text); flex-direction: row; }
+  .ck:last-child { border-bottom: 0; }
+  .ck input { width: 24px; height: 24px; flex: 0 0 24px; accent-color: var(--acc); }
+  .ck small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
   .pi { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; height: auto; border-radius: 0; font-weight: 400; font-size: 15px; }
   .pi:last-child { border-bottom: 0; }
   .pi small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
@@ -340,18 +348,64 @@ var INSTRUCTIONS = {
     <div id="h-goals"></div>
   </div>
   <div style="flex:1"></div>
-  <button class="ghost" id="b-reports-home">📊 Reports</button>
+  <div class="grid2">
+    <button class="ghost" id="b-templates-home">📋 Templates</button>
+    <button class="ghost" id="b-reports-home">📊 Reports</button>
+  </div>
+</section>
+
+<!-- START: CHOOSE A PLAN -->
+<section id="s-choose">
+  <div class="row"><button class="icon" data-go="home" aria-label="Back">‹</button><div><div class="muted">Start workout</div><h2>What are you doing today?</h2></div></div>
+  <div class="list" id="ch-list"></div>
+  <button class="ghost" id="b-ch-free">Choose as I go</button>
+  <button class="link" id="b-ch-manage">Manage templates</button>
 </section>
 
 <!-- REPEAT LAST WORKOUT -->
 <section id="s-repeat">
-  <div class="row"><button class="icon" id="b-rp-back" aria-label="Back">‹</button><div><div class="muted" id="rp-when"></div><h2>Repeat last workout?</h2></div></div>
-  <p class="muted">Same activities, order, weight, reps and sets as last time. Change, reorder, remove or add before you start.</p>
+  <div class="row"><button class="icon" id="b-rp-back" aria-label="Back">‹</button><div><div class="muted" id="rp-when"></div><h2 id="rp-title">Repeat last workout?</h2></div></div>
+  <p class="muted" id="rp-help">Same activities, order, weight, reps and sets as last time. Change, reorder, remove or add before you start.</p>
   <div class="list" id="rp-list"></div>
-  <button class="ghost" id="b-rp-add">+ Add activity</button>
+  <div class="grid2">
+    <button class="ghost" id="b-rp-add">+ Add activity</button>
+    <button class="ghost" id="b-rp-savet">Save as template</button>
+  </div>
   <div style="flex:1"></div>
   <button class="primary" id="b-rp-yes" style="height:60px;font-size:18px">Yes · start with this plan</button>
   <button class="ghost" id="b-rp-no">No · choose as I go</button>
+</section>
+
+<!-- TEMPLATES -->
+<section id="s-templates">
+  <div class="row"><button class="icon" data-go="home" aria-label="Back">‹</button><div><div class="muted">Your workout plans</div><h1>Templates</h1></div></div>
+  <div class="list" id="tl-list"></div>
+  <button class="primary" id="b-tl-day">+ New template from a past day</button>
+  <button class="ghost" id="b-tl-new">+ New empty template</button>
+</section>
+
+<!-- TEMPLATE FROM A PAST DAY -->
+<section id="s-tday">
+  <div class="row"><button class="icon" id="b-td-back" aria-label="Back">‹</button><div><div class="muted" id="td-head">New template</div><h2>Pick activities from a day</h2></div></div>
+  <label>Day<select id="td-date"></select></label>
+  <div class="list" id="td-list"></div>
+  <label id="td-target-wrap">Put them in<select id="td-target"></select></label>
+  <button class="primary" id="b-td-next">Next · review</button>
+</section>
+
+<!-- EDIT TEMPLATE -->
+<section id="s-tedit">
+  <div class="row"><button class="icon" id="b-te-back" aria-label="Back">‹</button><div><div class="muted" id="te-head">Template</div><h2 id="te-title">New template</h2></div></div>
+  <label>Template name<input id="te-name" maxlength="60" placeholder="e.g. Leg day"></label>
+  <div class="list" id="te-list"></div>
+  <div class="grid2">
+    <button class="ghost" id="b-te-add">+ Add activity</button>
+    <button class="ghost" id="b-te-day">+ From a past day</button>
+  </div>
+  <p class="muted">The template sets the activities and their order. When you start a workout from it, weight, reps and sets come from your last session; the values here show as a small line for reference.</p>
+  <div style="flex:1"></div>
+  <button class="primary" id="b-te-save">Save template</button>
+  <button class="danger" id="b-te-del">Delete template</button>
 </section>
 
 <!-- SETTINGS -->
@@ -674,11 +728,13 @@ function boot() {
     busy(false);
     DATA.machines = o.machines; DATA.lookup = o.lookup; DATA.kg = o.latestWeightKg; DATA.lb = o.latestWeightLb; DATA.week = o.week; DATA.user = o.user; DATA.goals = o.goals || [];
     DATA.recent = o.recent || null;   // null = Code.gs not yet updated
+    DATA.templates = o.templates || [];
     if (o.user) S.name = o.user.full_name;
     save(); renderHome();
     if (S.current && S.current.start && !S.current.end) { renderActive(); show('active'); }
     else if (S.current && S.current.end) { renderLog(); show('log'); }
     else if (S.workout) { renderPick(); show('pick'); }
+    else if (S.tpl) { S.pickFor = null; save(); renderTemplateEditor(); show('tedit'); }
     else if (S.proposal) { S.pickFor = null; save(); renderRepeat(); show('repeat'); }
     else if (DATA.user && !DATA.user.birth_year && !DATA.user.height_in && !S.profileAsked) { S.profileAsked = true; save(); openProfile(true); }
     else show('home');
@@ -916,14 +972,47 @@ $('b-weight').onclick = function () {
 $('b-start').onclick = function () {
   if (S.workout) { renderPick(); show('pick'); return; }
   if (!DATA.kg) { toast('Add your body weight first — calories need it.', true); return; }
-  var lw = DATA.recent && DATA.recent.lastWorkout;
-  var items = lw ? (lw.items || []).filter(function (it) { return machineOf(it.machine_id); }) : [];
-  if (items.length) {   // offer last workout as a plan; "No" goes to the normal machine list
-    S.proposal = { d: lw.d, items: items.map(function (it) { return planItem(machineOf(it.machine_id), it); }) };
-    save(); renderRepeat(); show('repeat'); return;
-  }
+  if (lastItems().length || (DATA.templates || []).length) { renderChoose(); show('choose'); return; }   // offer last workout / templates
   startNewWorkout(null);
 };
+function lastItems() {
+  var lw = DATA.recent && DATA.recent.lastWorkout;
+  return lw ? (lw.items || []).filter(function (it) { return machineOf(it.machine_id); }) : [];
+}
+function names(items) { return items.map(function (it) { var m = machineOf(it.machine_id); return m ? m.name : it.machine_id; }).join(', '); }
+function plural(k, w) { return k + ' ' + w + (k === 1 ? 'y' : 'ies'); }
+function renderChoose() {
+  var lw = DATA.recent && DATA.recent.lastWorkout, li = lastItems(), h = '';
+  if (li.length) h += '<button class="ch" data-ch="last"><span class="ic">↻</span><span style="flex:1;min-width:0">Last workout · ' + esc(shortDate(lw.d)) +
+    '<small>' + plural(li.length, 'activit') + ' · ' + esc(names(li)) + '</small></span><span class="muted">›</span></button>';
+  (DATA.templates || []).forEach(function (t) {
+    var its = t.items.filter(function (it) { return machineOf(it.machine_id); });
+    h += '<button class="ch" data-ch="' + esc(t.template_id) + '"><span class="ic">📋</span><span style="flex:1;min-width:0">' + esc(t.name) +
+      '<small>' + plural(its.length, 'activit') + ' · ' + esc(names(its)) + '</small></span><span class="muted">›</span></button>';
+  });
+  $('ch-list').innerHTML = h;
+}
+$('ch-list').onclick = function (e) {
+  var b = e.target.closest('[data-ch]'); if (!b) return;
+  var id = b.getAttribute('data-ch');
+  if (id === 'last') {
+    var lw = DATA.recent.lastWorkout;
+    S.proposal = { kind: 'last', d: lw.d, items: lastItems().map(function (it) { return planItem(machineOf(it.machine_id), it); }) };
+  } else {
+    var t = templateById(id); if (!t) return;
+    // the template gives the activities and their order; weight, reps and sets come from your last session
+    S.proposal = { kind: 'tpl', template_id: t.template_id, name: t.name,
+      items: t.items.filter(function (it) { return machineOf(it.machine_id); }).map(function (it) {
+        var m = machineOf(it.machine_id), rec = lastFor(m);
+        var c = rec ? planItem(m, rec) : Object.assign({}, it, { done: false });
+        c.tplText = itemText(it, m);
+        return c;
+      }) };
+  }
+  save(); renderRepeat(); show('repeat');
+};
+$('b-ch-free').onclick = function () { S.proposal = null; save(); startNewWorkout(null); };
+$('b-ch-manage').onclick = function () { renderTemplates(); show('templates'); };
 // Creates the workout row; with a plan, opens its first activity, otherwise the machine list.
 function startNewWorkout(plan) {
   busy(true, 'Starting…');
@@ -954,40 +1043,182 @@ function itemText(it, m) {
   if (key) return it.setting != null ? it.setting + ' ' + unitFor(key) : '';
   return '';
 }
-function renderRepeat() {
-  var P = S.proposal; if (!P) return;
-  $('rp-when').textContent = 'Last workout · ' + shortDate(P.d) + ' · ' + P.items.length + ' activit' + (P.items.length === 1 ? 'y' : 'ies');
-  $('rp-list').innerHTML = P.items.map(function (it, i) {
-    var m = machineOf(it.machine_id), key = lookupKey(m), f = '';
+// Editable activity list (used by the start review and the template editor).
+// Under each name: the template's own values (small line), when they differ from the values shown.
+function itemsHtml(items, opts) {
+  opts = opts || {};
+  return items.map(function (it, i) {
+    var m = machineOf(it.machine_id) || { machine_id: it.machine_id, name: it.machine_id + ' (not in Machines)', category: 'Other' }, key = lookupKey(m), f = '';
     var inp = function (fld, label, v, mode) { return '<label>' + label + '<input type="number" inputmode="' + mode + '" data-i="' + i + '" data-f="' + fld + '" value="' + (v == null ? '' : v) + '"></label>'; };
     if (isStrength(m)) f = inp('load', 'Weight (lb)', it.load, 'decimal') + inp('reps', 'Reps', it.reps, 'numeric') + inp('sets', 'Sets', it.sets, 'numeric');
     else if (key === 'Elliptical') f = '<label class="wide">Effort<select data-i="' + i + '" data-f="effort"><option value="5"' + (it.effort !== '9' ? ' selected' : '') + '>Moderate</option><option value="9"' + (it.effort === '9' ? ' selected' : '') + '>Vigorous</option></select></label>';
     else if (key) f = '<label class="wide">' + (unitFor(key) === 'mph' ? 'Speed (mph)' : 'Average watts') + '<input type="number" inputmode="decimal" data-i="' + i + '" data-f="setting" value="' + (it.setting == null ? '' : it.setting) + '"></label>';
+    var sub = f ? '' : 'Effort rated after you finish';
+    if (it.tplText && it.tplText !== itemText(it, m)) sub = 'Template: ' + it.tplText;
     return '<div class="rp"><div class="row" style="gap:8px"><span class="no">' + (i + 1) + '</span><span class="nm">' + esc(m.name) +
-      (f ? '' : '<small>Effort rated after you finish</small>') + '</span>' +
+      (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
       '<button class="mini" data-mv="-1" data-i="' + i + '" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
-      '<button class="mini" data-mv="1" data-i="' + i + '" aria-label="Move down"' + (i === P.items.length - 1 ? ' disabled' : '') + '>↓</button>' +
+      '<button class="mini" data-mv="1" data-i="' + i + '" aria-label="Move down"' + (i === items.length - 1 ? ' disabled' : '') + '>↓</button>' +
       '<button class="mini" data-del="' + i + '" aria-label="Remove">✕</button></div>' + (f ? '<div class="rpf">' + f + '</div>' : '') + '</div>';
-  }).join('') || '<div class="item"><span class="muted">No activities in the plan. Add one, or tap No to choose as you go.</span></div>';
+  }).join('');
+}
+// Wires edits, ↑ ↓ and ✕ on a list. getItems() returns the array being edited; redraw() re-renders.
+function wireItems(listId, getItems, redraw) {
+  var set = function (el) {
+    var i = el.getAttribute('data-i'), f = el.getAttribute('data-f'), items = getItems(); if (i == null || !f || !items || !items[+i]) return;
+    items[+i][f] = f === 'effort' ? el.value : n(el.value); if (S.tpl && items === S.tpl.items) S.tpl.dirty = true; save();
+  };
+  $(listId).addEventListener('input', function (e) { set(e.target); });
+  $(listId).addEventListener('change', function (e) { set(e.target); });
+  $(listId).addEventListener('click', function (e) {
+    var items = getItems(); if (!items) return;
+    var mv = e.target.closest('[data-mv]'), del = e.target.closest('[data-del]');
+    if (mv) { var i = +mv.getAttribute('data-i'), j = i + +mv.getAttribute('data-mv'); if (j < 0 || j >= items.length) return; var t = items[i]; items[i] = items[j]; items[j] = t; }
+    else if (del) items.splice(+del.getAttribute('data-del'), 1);
+    else return;
+    if (S.tpl && items === S.tpl.items) S.tpl.dirty = true;
+    save(); redraw();
+  });
+}
+
+function renderRepeat() {
+  var P = S.proposal; if (!P) return;
+  var tpl = P.kind === 'tpl';
+  $('rp-title').textContent = tpl ? P.name : 'Repeat last workout?';
+  $('rp-when').textContent = (tpl ? 'Template' : 'Last workout · ' + shortDate(P.d)) + ' · ' + plural(P.items.length, 'activit');
+  $('rp-help').textContent = tpl ? 'Activities and order from the template; weight, reps and sets from your last session. Change, reorder, remove or add before you start.'
+                                 : 'Same activities, order, weight, reps and sets as last time. Change, reorder, remove or add before you start.';
+  $('b-rp-savet').textContent = tpl ? 'Update template' : 'Save as template';
+  $('rp-list').innerHTML = itemsHtml(P.items) || '<div class="item"><span class="muted">No activities in the plan. Add one, or tap No to choose as you go.</span></div>';
   $('b-rp-yes').disabled = !P.items.length;
 }
-$('rp-list').addEventListener('input', function (e) {
-  var el = e.target, i = el.getAttribute('data-i'), f = el.getAttribute('data-f'); if (i == null || !f || !S.proposal) return;
-  S.proposal.items[+i][f] = f === 'effort' ? el.value : n(el.value); save();
-});
-$('rp-list').addEventListener('change', function (e) { var el = e.target; if (el.getAttribute('data-f') === 'effort' && S.proposal) { S.proposal.items[+el.getAttribute('data-i')].effort = el.value; save(); } });
-$('rp-list').addEventListener('click', function (e) {
-  var P = S.proposal; if (!P) return;
-  var mv = e.target.closest('[data-mv]'), del = e.target.closest('[data-del]');
-  if (mv) { var i = +mv.getAttribute('data-i'), j = i + +mv.getAttribute('data-mv'); if (j < 0 || j >= P.items.length) return; var t = P.items[i]; P.items[i] = P.items[j]; P.items[j] = t; save(); renderRepeat(); }
-  if (del) { P.items.splice(+del.getAttribute('data-del'), 1); save(); renderRepeat(); }
-});
+wireItems('rp-list', function () { return S.proposal && S.proposal.items; }, renderRepeat);
 $('b-rp-add').onclick = function () { S.pickFor = 'plan'; save(); $('f-search').value = ''; renderPick(); show('pick'); };
-$('b-rp-back').onclick = function () { S.proposal = null; save(); renderHome(); show('home'); };
+$('b-rp-back').onclick = function () { S.proposal = null; save(); renderChoose(); show('choose'); };
 $('b-rp-no').onclick = function () { S.proposal = null; save(); startNewWorkout(null); };
 $('b-rp-yes').onclick = function () {
   if (!S.proposal || !S.proposal.items.length) return;
   startNewWorkout(S.proposal.items.map(function (it) { var c = Object.assign({}, it); c.done = false; return c; }));
+};
+$('b-rp-savet').onclick = function () {
+  var P = S.proposal; if (!P || !P.items.length) { toast('Add an activity first.', true); return; }
+  openTemplateEditor({ template_id: P.kind === 'tpl' ? P.template_id : null, name: P.kind === 'tpl' ? P.name : '', items: cloneItems(P.items), back: 'repeat' });
+};
+
+/* ---------- templates ---------- */
+function templateById(id) { return (DATA.templates || []).find(function (t) { return t.template_id === id; }) || null; }
+function cloneItems(items) { return items.map(function (it) { return { machine_id: it.machine_id, load: it.load, reps: it.reps, sets: it.sets, setting: it.setting, effort: it.effort }; }); }
+function renderTemplates() {
+  var ts = DATA.templates || [];
+  $('tl-list').innerHTML = ts.map(function (t) {
+    return '<button class="ch" data-t="' + esc(t.template_id) + '"><span class="ic">📋</span><span style="flex:1;min-width:0">' + esc(t.name) +
+      '<small>' + plural(t.items.length, 'activit') + ' · ' + esc(names(t.items)) + '</small></span><span class="muted">›</span></button>';
+  }).join('') || '<div class="item"><span class="muted">No templates yet. Make one from a day you already logged, or start an empty one.</span></div>';
+}
+$('b-templates-home').onclick = function () { renderTemplates(); show('templates'); };
+$('tl-list').onclick = function (e) {
+  var b = e.target.closest('[data-t]'); if (!b) return;
+  var t = templateById(b.getAttribute('data-t')); if (!t) return;
+  openTemplateEditor({ template_id: t.template_id, name: t.name, items: cloneItems(t.items), back: 'templates' });
+};
+$('b-tl-new').onclick = function () { openTemplateEditor({ template_id: null, name: '', items: [], back: 'templates' }); };
+$('b-tl-day').onclick = function () { openDayPicker(null); };
+
+// Editor. S.tpl = { template_id (null = new), name, items, back: screen to return to, dirty }
+function openTemplateEditor(t) { S.tpl = t; S.tpl.dirty = S.tpl.dirty || false; save(); renderTemplateEditor(); show('tedit'); }
+function renderTemplateEditor() {
+  var t = S.tpl; if (!t) return;
+  $('te-head').textContent = t.template_id ? 'Edit template' : 'New template';
+  $('te-title').textContent = t.name || 'New template';
+  if (document.activeElement !== $('te-name')) $('te-name').value = t.name || '';
+  $('te-list').innerHTML = itemsHtml(t.items) || '<div class="item"><span class="muted">No activities yet. Add one, or bring them in from a past day.</span></div>';
+  $('b-te-del').style.display = t.template_id ? 'block' : 'none';
+}
+wireItems('te-list', function () { return S.tpl && S.tpl.items; }, renderTemplateEditor);
+$('te-name').oninput = function () { if (!S.tpl) return; S.tpl.name = this.value; S.tpl.dirty = true; $('te-title').textContent = this.value || 'New template'; save(); };
+$('b-te-add').onclick = function () { S.pickFor = 'tpl'; save(); $('f-search').value = ''; renderPick(); show('pick'); };
+$('b-te-day').onclick = function () { openDayPicker('draft'); };
+function leaveEditor() {
+  var back = (S.tpl && S.tpl.back) || 'templates'; S.tpl = null; save();
+  if (back === 'repeat' && S.proposal) { renderRepeat(); show('repeat'); } else { renderTemplates(); show('templates'); }
+}
+$('b-te-back').onclick = function () {
+  if (S.tpl && S.tpl.dirty) ask('Discard changes?', 'Your changes to this template are not saved.', 'Discard', leaveEditor); else leaveEditor();
+};
+$('b-te-save').onclick = function () {
+  var t = S.tpl; if (!t) return;
+  t.name = $('te-name').value.trim();
+  if (!t.name) { toast('Give the template a name.', true); $('te-name').focus(); return; }
+  if (!t.items.length) { toast('Add at least one activity.', true); return; }
+  busy(true);
+  call('saveTemplate', { template_id: t.template_id || '', name: t.name, items: cloneItems(t.items) }).then(function (o) {
+    busy(false); DATA.templates = o.templates || [];
+    toast('Template "' + t.name + '" saved');
+    if (t.back === 'repeat' && S.proposal) {   // the plan on screen now follows this template
+      S.proposal.kind = 'tpl'; S.proposal.template_id = o.template_id; S.proposal.name = t.name;
+      S.proposal.items = cloneItems(t.items);
+    }
+    t.dirty = false; leaveEditor();
+  }).catch(function (e) { busy(false); toast(e.message, true); });
+};
+$('b-te-del').onclick = function () {
+  var t = S.tpl; if (!t || !t.template_id) return;
+  ask('Delete "' + (t.name || 'this template') + '"?', 'The template is removed from your Sheet. Workouts you logged with it stay.', 'Delete template', function () {
+    busy(true);
+    call('deleteTemplate', { template_id: t.template_id }).then(function (o) {
+      busy(false); DATA.templates = o.templates || [];
+      if (S.proposal && S.proposal.template_id === t.template_id) { S.proposal.kind = 'last'; S.proposal = null; }
+      S.tpl = null; save(); renderTemplates(); show('templates'); toast('Template deleted');
+    }).catch(function (e) { busy(false); toast(e.message, true); });
+  });
+};
+
+// Pick activities from a logged day. mode 'draft' = add them to the template being edited; null = choose the template after.
+var TD = { mode: null, days: [] };
+function openDayPicker(mode) {
+  TD.mode = mode;
+  var go = function () {
+    var sets = (DATA.hist && DATA.hist.sets) || [], by = {};
+    sets.forEach(function (x) { (by[x.d] = by[x.d] || []).push(x); });
+    TD.days = Object.keys(by).sort().reverse().map(function (d) { return { d: d, sets: by[d].sort(function (a, b) { return (a.t || '') < (b.t || '') ? -1 : 1; }) }; });
+    if (!TD.days.length) { toast('No logged workouts yet. Log one first, or start an empty template.', true); return; }
+    $('td-date').innerHTML = TD.days.map(function (x, i) {
+      return '<option value="' + i + '">' + esc(pd(x.d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })) + ' · ' + plural(x.sets.length, 'activit') + '</option>';
+    }).join('');
+    $('td-head').textContent = mode === 'draft' ? 'Add to "' + (S.tpl.name || 'new template') + '"' : 'New template';
+    $('td-target-wrap').style.display = mode === 'draft' ? 'none' : 'flex';
+    $('td-target').innerHTML = '<option value="">A new template</option>' + (DATA.templates || []).map(function (t) { return '<option value="' + esc(t.template_id) + '">Add to "' + esc(t.name) + '"</option>'; }).join('');
+    renderDay(); show('tday');
+  };
+  if (DATA.hist && DATA.hist.sets) { go(); return; }
+  busy(true, 'Loading your workouts…');
+  call('history', {}).then(function (o) { busy(false); DATA.hist = o; go(); }).catch(function (e) { busy(false); toast(e.message, true); });
+}
+function renderDay() {
+  var day = TD.days[+$('td-date').value || 0]; if (!day) return;
+  $('td-list').innerHTML = day.sets.map(function (x, i) {
+    var m = machineOf(x.m) || { name: x.m, category: 'Other' };
+    var txt = m.machine_id ? itemText(planItem(m, { load: x.load, reps: x.reps, sets: x.sets, note: x.note }), m) : '';
+    var tm = x.t ? new Date(x.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+    return '<label class="ck"><input type="checkbox" data-k="' + i + '" checked><span style="flex:1;min-width:0">' + esc(m.name) + '<small>' + esc([tm, txt].filter(Boolean).join(' · ')) + '</small></span></label>';
+  }).join('');
+}
+$('td-date').onchange = renderDay;
+$('b-td-back').onclick = function () { if (TD.mode === 'draft' && S.tpl) { renderTemplateEditor(); show('tedit'); } else { renderTemplates(); show('templates'); } };
+$('b-td-next').onclick = function () {
+  var day = TD.days[+$('td-date').value || 0]; if (!day) return;
+  var picked = [];
+  document.querySelectorAll('#td-list input[data-k]').forEach(function (cb) {
+    if (!cb.checked) return;
+    var x = day.sets[+cb.getAttribute('data-k')], m = machineOf(x.m); if (!m) return;
+    var it = planItem(m, { load: x.load, reps: x.reps, sets: x.sets, note: x.note }); delete it.done; picked.push(it);
+  });
+  if (!picked.length) { toast('Tick at least one activity.', true); return; }
+  if (TD.mode === 'draft' && S.tpl) { S.tpl.items = S.tpl.items.concat(picked); S.tpl.dirty = true; save(); renderTemplateEditor(); show('tedit'); toast(plural(picked.length, 'activit') + ' added'); return; }
+  var target = templateById($('td-target').value);
+  if (target) openTemplateEditor({ template_id: target.template_id, name: target.name, items: cloneItems(target.items).concat(picked), back: 'templates', dirty: true });
+  else openTemplateEditor({ template_id: null, name: '', items: picked, back: 'templates', dirty: true });
+  if (!target) $('te-name').focus();
 };
 
 // Plan during the workout
@@ -1003,7 +1234,7 @@ function openPlanItem(i) {
 }
 function renderPlanCard() {
   var p = S.workout && S.workout.plan;
-  if (S.pickFor === 'plan' || !p || !p.length) { $('p-plan').innerHTML = ''; return; }
+  if (S.pickFor || !p || !p.length) { $('p-plan').innerHTML = ''; return; }
   var nx = nextPlanIdx(), done = p.filter(function (x) { return x.done; }).length;
   $('p-plan').innerHTML = '<div class="row between" style="margin-bottom:8px"><h2 style="font-size:17px">Your plan</h2><span class="muted">' + done + ' of ' + p.length + ' done</span></div>' +
     '<div class="list">' + p.map(function (it, i) {
@@ -1021,8 +1252,8 @@ $('p-plan').onclick = function (e) {
 /* ---------- pick machine ---------- */
 function renderPick() {
   var q = $('f-search').value.trim().toLowerCase();
-  var adding = S.pickFor === 'plan';
-  $('p-head').textContent = adding ? 'Add to plan' : 'Choose machine';
+  var adding = !!S.pickFor;
+  $('p-head').textContent = adding ? (S.pickFor === 'tpl' ? 'Add to template' : 'Add to plan') : 'Choose machine';
   $('p-sub').textContent = adding ? 'Pick an activity' : (S.workout ? (S.workout.count ? S.workout.count + ' logged so far' : 'Workout started') : '');
   $('p-actions').style.display = adding ? 'none' : 'flex';
   renderPlanCard();
@@ -1048,6 +1279,10 @@ $('f-search').oninput = renderPick;
 $('m-list').onclick = function (e) {
   var b = e.target.closest('[data-m]'); if (!b) return;
   var m = DATA.machines[+b.getAttribute('data-m')];
+  if (S.pickFor === 'tpl') {    // adding to a template: last-used values, back to the editor
+    S.pickFor = null; if (S.tpl) { var it = planItem(m, lastFor(m)); delete it.done; S.tpl.items.push(it); S.tpl.dirty = true; } save();
+    renderTemplateEditor(); show('tedit'); toast(m.name + ' added'); return;
+  }
   if (S.pickFor === 'plan') {   // adding to the proposed plan: last-used values, back to the plan
     S.pickFor = null; if (S.proposal) S.proposal.items.push(planItem(m, lastFor(m))); save();
     renderRepeat(); show('repeat'); toast(m.name + ' added'); return;
@@ -1415,7 +1650,7 @@ function finishWorkout() {
       var mins = typeof s.duration_min === 'number' ? Math.floor(s.duration_min) + ':' + String(Math.round((s.duration_min % 1) * 60)).padStart(2, '0') : '';
       return '<div class="item"><span>' + esc(s.machine) + '<small>' + esc([d, mins].filter(Boolean).join(' · ')) + '</small></span><b>' + (typeof s.kcal === 'number' ? s.kcal : '–') + ' kcal</b></div>';
     }).join('') || '<div class="item"><span class="muted">No activities logged</span></div>';
-    S.workout = null; S.current = null; S.pickFor = null; save();
+    S.workout = null; S.current = null; S.pickFor = null; DATA.hist = null; save();
     call('week', { user_id: S.user_id }).then(function (r) { DATA.week = r.week; renderHome(); refreshGoals(); }).catch(function () {});
     var tgt = DATA.week && DATA.week.kcalTarget;
     $('u-pct').textContent = tgt && w.total_kcal ? Math.round(100 * w.total_kcal / tgt) + '% of your ' + tgt.toLocaleString() + ' kcal weekly target' : '';
@@ -1827,6 +2062,7 @@ document.addEventListener('click', function (e) {
   var g = e.target.closest('[data-go]'); if (!g) return;
   var to = g.getAttribute('data-go');
   if (to === 'back' && S.pickFor === 'plan') { S.pickFor = null; save(); renderRepeat(); show('repeat'); return; }
+  if (to === 'back' && S.pickFor === 'tpl') { S.pickFor = null; save(); renderTemplateEditor(); show('tedit'); return; }
   if (to === 'back') to = S.workout ? 'home' : prev;
   if (to === 'home') renderHome();
   if (to === 'pick') renderPick();
