@@ -227,6 +227,10 @@ var INSTRUCTIONS = {
   .pill { display: inline-flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); padding: 8px 14px; border-radius: 20px; font-size: 14px; align-self: center; }
   .dot { width: 10px; height: 10px; border-radius: 5px; background: var(--acc); }
   .acc { color: var(--acc); }
+  /* Workout status band: full-width yellow strip pinned to the top so it shows above the pouch */
+  .band { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: center; gap: 10px; margin: calc(-20px - env(safe-area-inset-top)) -16px 0; padding: calc(16px + env(safe-area-inset-top)) 16px 16px; background: var(--live); color: #000; font-size: 22px; font-weight: 800; letter-spacing: .01em; text-align: center; }
+  .band .dot { width: 14px; height: 14px; border-radius: 7px; background: #000; }
+  .band.paused { background: var(--soft); }
   #toast { position: fixed; left: 16px; right: 16px; bottom: 20px; max-width: 448px; margin: 0 auto; padding: 14px 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 15px; display: none; z-index: 9; }
   #toast.err { border-color: var(--err); color: var(--err); }
   .danger { background: transparent; color: var(--err); border: 1px solid var(--line); font-weight: 500; }
@@ -261,8 +265,8 @@ var INSTRUCTIONS = {
   .pi.next { background: rgba(198,244,50,.08); }
   .pi.done { color: var(--muted); }
   .pi .st { width: 22px; flex: 0 0 22px; color: var(--acc); font-weight: 700; }
-  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .tabs button { height: 40px; font-size: 14px; font-weight: 600; background: var(--card); color: var(--soft); border: 1px solid var(--line); border-radius: 10px; }
+  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .tabs button { height: 40px; font-size: 13px; padding: 0 2px; font-weight: 600; background: var(--card); color: var(--soft); border: 1px solid var(--line); border-radius: 10px; }
   .tabs button.on { background: var(--acc); color: #0F1214; border-color: var(--acc); }
   .filters { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
   .filters select, .filters input { height: 42px; font-size: 15px; padding: 0 10px; }
@@ -278,6 +282,23 @@ var INSTRUCTIONS = {
   .chart .tip { min-height: 20px; font-size: 14px; color: var(--soft); margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
   .legend { display: flex; gap: 14px; font-size: 13px; color: var(--soft); margin-top: 6px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  /* Detail report */
+  .tbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); margin: 8px 0 2px; }
+  .tbar span { display: block; height: 100%; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  details.bk { padding: 0; }
+  details.bk > summary { list-style: none; cursor: pointer; padding: 14px; }
+  details.bk > summary::-webkit-details-marker { display: none; }
+  details.bk > summary .h { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; font-size: 16px; }
+  details.bk > summary .h b { font-variant-numeric: tabular-nums; }
+  details.bk > summary .h b::after { content: ' ▾'; color: var(--muted); font-weight: 400; }
+  details.bk[open] > summary .h b::after { content: ' ▴'; }
+  .tmini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tmini b { display: block; color: var(--text); font-size: 14px; font-weight: 600; }
+  .tact { padding: 12px 14px; border-top: 1px solid var(--line); font-size: 14px; }
+  .tact .top { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
+  .tact .sub { color: var(--muted); font-size: 13px; margin-top: 3px; line-height: 1.45; font-variant-numeric: tabular-nums; }
   .tbl { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
   .tbl th { color: var(--muted); font-weight: 500; text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 12px; }
   .tbl td { text-align: right; padding: 8px 4px; border-bottom: 1px solid var(--line); }
@@ -456,7 +477,7 @@ var INSTRUCTIONS = {
 <section id="s-reports">
   <div class="row between"><div class="row"><button class="icon" id="b-reports-back" aria-label="Back">‹</button><h1>Reports</h1></div><button class="chip" id="b-r-refresh" style="margin:0">↻ Refresh</button></div>
   <div class="tabs" id="r-tabs">
-    <button data-rt="live">Workout</button><button data-rt="stats">Stats</button><button data-rt="machines">Machines</button><button data-rt="goals">Goals</button>
+    <button data-rt="live">Workout</button><button data-rt="stats">Stats</button><button data-rt="detail">Detail</button><button data-rt="machines">Machines</button><button data-rt="goals">Goals</button>
   </div>
   <div class="card filters" id="r-filters">
     <div class="grid2">
@@ -575,7 +596,7 @@ var INSTRUCTIONS = {
 
 <!-- ACTIVE -->
 <section id="s-active">
-  <div class="pill"><span class="dot" id="a-dot"></span><span id="a-status">Recording</span></div>
+  <div class="band" id="a-band"><span class="dot" id="a-dot"></span><span id="a-status">Recording</span></div>
   <div style="text-align:center"><h2 id="a-name"></h2><p class="muted" id="a-plan"></p></div>
   <div class="timer" id="a-ring"><div class="t" id="a-clock">00:00</div><div class="muted">active time</div></div>
   <div class="grid3" id="a-split">
@@ -1557,9 +1578,10 @@ function tick() {
   $('a-kcal').textContent = Math.round(kcal) + ' kcal';
   var setNo = t.setsDone + 1;
   if (t.ended && !c.end) { finishActive(); return; }
-  if (t.paused) { $('a-status').textContent = 'Paused'; $('a-dot').style.background = 'var(--muted)'; $('a-ring').style.borderColor = 'var(--line)'; }
-  else if (t.phase === 'rest') { $('a-status').textContent = 'Resting after set ' + t.setsDone; $('a-dot').style.background = 'var(--soft)'; $('a-ring').style.borderColor = 'var(--soft)'; }
-  else { $('a-status').textContent = c.split ? 'Set ' + setNo + ' · lifting' : 'Recording'; $('a-dot').style.background = 'var(--acc)'; $('a-ring').style.borderColor = 'var(--acc)'; }
+  $('a-band').classList.toggle('paused', !!t.paused);
+  if (t.paused) { $('a-status').textContent = 'Paused'; $('a-ring').style.borderColor = 'var(--line)'; }
+  else if (t.phase === 'rest') { $('a-status').textContent = 'Resting after set ' + t.setsDone; $('a-ring').style.borderColor = 'var(--live)'; }
+  else { $('a-status').textContent = c.split ? 'Set ' + setNo + ' · lifting' : 'Recording'; $('a-ring').style.borderColor = 'var(--live)'; }
   $('b-set').textContent = t.phase === 'rest' ? '▶ Start set ' + setNo : 'Set ' + setNo + ' done · rest';
   $('b-set').disabled = !!t.paused;
   $('b-set').classList.toggle('live', t.phase !== 'rest' && !t.paused);   // yellow while a set is being lifted
@@ -1858,6 +1880,8 @@ $('r-body').addEventListener('click', function (e) {
   if (m) { R.sel = m.getAttribute('data-rm'); renderReports(); window.scrollTo(0, 0); return; }
   var mt = e.target.closest('[data-metric]');
   if (mt) { R.metric = mt.getAttribute('data-metric'); renderReports(); }
+  var bg = e.target.closest('[data-bg]');
+  if (bg) { R.bg = bg.getAttribute('data-bg'); renderReports(); }
   if (e.target.closest('#b-rm-all')) { R.sel = null; renderReports(); }
 });
 
@@ -1911,9 +1935,10 @@ function renderReports() {
   var t = R.tab;
   $('r-filters').style.display = t === 'live' ? 'none' : 'flex';
   document.querySelectorAll('.rf-g').forEach(function (el) { el.style.display = t === 'stats' ? 'flex' : 'none'; });
+  $('rf-period').closest('.grid2').style.gridTemplateColumns = t === 'stats' ? '' : '1fr';
   document.querySelectorAll('.rf-c').forEach(function (el) { el.style.display = t === 'stats' ? 'flex' : 'none'; });
   document.querySelectorAll('.rf-x').forEach(function (el) { el.style.display = t === 'goals' ? 'none' : (el.tagName === 'LABEL' ? 'flex' : 'grid'); });
-  $('r-body').innerHTML = t === 'live' ? renderLiveReport() : t === 'stats' ? renderStatsReport() : t === 'machines' ? renderMachineReport() : renderGoalsReport();
+  $('r-body').innerHTML = t === 'live' ? renderLiveReport() : t === 'stats' ? renderStatsReport() : t === 'detail' ? renderDetailReport() : t === 'machines' ? renderMachineReport() : renderGoalsReport();
 }
 
 /* --- Workout (live) --- */
@@ -1993,6 +2018,137 @@ function filterText() {
   if ($('rf-muscle').value) f.push('muscle ' + $('rf-muscle').value);
   if ($('rf-machine').value) f.push('machine ' + machineById($('rf-machine').value).name);
   return f.length ? ' · filters: ' + f.join(', ') : '';
+}
+
+/* --- Detail: lifting / resting / paused time, weights, reps, sets, calories per activity, rolled up by session, day, week, month or year --- */
+var BG = { session: 'Session', day: 'Day', week: 'Week', month: 'Month', year: 'Year' };
+var C_WORK = '#C6F432', C_REST = '#FFC531', C_PAUSE = '#6B7680';
+function dur(min) { return min ? clock(min * 60) : '0:00'; }
+// One activity, with its time split. Activities logged without set tracking have no lifting/resting split:
+// all their active time counts as "working" (e.g. a treadmill run), so nothing is lost from the totals.
+function actOf(s) {
+  var split = s.work != null || s.rest != null;
+  var active = s.min != null ? s.min : (s.work || 0) + (s.rest || 0);
+  var work = split ? (s.work || 0) : active, rest = split ? (s.rest || 0) : 0;
+  var reps = s.reps && s.sets ? s.reps * s.sets : (s.reps || 0);
+  return { s: s, m: machineById(s.m), split: split, active: active, work: work, rest: rest, pause: s.pause || 0,
+           sets: s.sets || 0, reps: reps, load: s.load || 0, vol: s.vol || 0, kcal: s.kcal || 0, rpe: s.rpe || 0 };
+}
+function rollUp(acts) {
+  var t = { acts: acts.length, sessions: 0, days: 0, active: 0, work: 0, rest: 0, pause: 0, sets: 0, reps: 0, vol: 0, kcal: 0, top: 0, topName: '', rpeSum: 0, rpeN: 0, splitN: 0 };
+  var w = {}, d = {};
+  acts.forEach(function (a) {
+    w[a.s.w] = 1; d[a.s.d] = 1;
+    t.active += a.active; t.work += a.work; t.rest += a.rest; t.pause += a.pause;
+    t.sets += a.sets; t.reps += a.reps; t.vol += a.vol; t.kcal += a.kcal;
+    if (a.load > t.top) { t.top = a.load; t.topName = a.m.name; }
+    if (a.rpe) { t.rpeSum += a.rpe; t.rpeN++; }
+    if (a.split) t.splitN++;
+  });
+  t.sessions = Object.keys(w).length; t.days = Object.keys(d).length;
+  return t;
+}
+function tbar(t) {
+  var all = t.work + t.rest + t.pause; if (!all) return '<div class="tbar"></div>';
+  var pc = function (v) { return (100 * v / all).toFixed(2) + '%'; };
+  return '<div class="tbar"><span style="width:' + pc(t.work) + ';background:' + C_WORK + '"></span><span style="width:' + pc(t.rest) + ';background:' + C_REST + '"></span><span style="width:' + pc(t.pause) + ';background:' + C_PAUSE + '"></span></div>';
+}
+function stackChart(id, labels, rows, tips) {
+  var W = 340, H = 170, L = 36, B = 22, T = 8, n = labels.length;
+  var max = niceMax(Math.max.apply(null, rows.map(function (r) { return r.work + r.rest + r.pause; }).concat([0])));
+  var pw = (W - L - 4) / Math.max(n, 1), bw = Math.max(3, Math.min(28, pw - 6));
+  var y = function (v) { return T + (H - T - B) * (1 - v / max); };
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">';
+  [0, 0.5, 1].forEach(function (f) {
+    var v = max * f, yy = y(v);
+    svg += '<line x1="' + L + '" x2="' + W + '" y1="' + yy + '" y2="' + yy + '" stroke="#2C3338" stroke-width="1"/>';
+    svg += '<text x="' + (L - 6) + '" y="' + (yy + 4) + '" fill="#A3ADB5" font-size="10" text-anchor="end">' + Math.round(v) + '</text>';
+  });
+  var every = Math.ceil(n / 7);
+  for (var i = 0; i < n; i++) {
+    var x0 = L + i * pw + (pw - bw) / 2, base = 0, r = rows[i];
+    [[r.work, C_WORK], [r.rest, C_REST], [r.pause, C_PAUSE]].forEach(function (p) {
+      if (p[0] > 0) { svg += '<rect x="' + x0 + '" y="' + y(base + p[0]) + '" width="' + bw + '" height="' + (y(base) - y(base + p[0])) + '" fill="' + p[1] + '"/>'; base += p[0]; }
+    });
+    svg += '<rect x="' + (L + i * pw) + '" y="' + T + '" width="' + pw + '" height="' + (H - T - B) + '" fill="transparent" data-tip="' + esc(tips[i]) + '"/>';
+    if (i % every === 0) svg += '<text x="' + (L + i * pw + pw / 2) + '" y="' + (H - 6) + '" fill="#A3ADB5" font-size="10" text-anchor="middle">' + esc(String(labels[i]).slice(0, 9)) + '</text>';
+  }
+  svg += '</svg>';
+  return '<div class="chart" id="' + id + '"><div class="tip">Tap a bar to see its times (minutes)</div>' + svg + '</div>';
+}
+function renderDetailReport() {
+  var g = R.bg || 'session', r = periodRange();
+  var acts = filterSets(r.a, r.b).map(actOf).sort(function (x, y) { return (x.s.t || x.s.d) < (y.s.t || y.s.d) ? -1 : 1; });
+  var h = '<p class="muted">' + esc(PERIOD_NAMES[$('rf-period').value]) + ': ' + shortDate(r.a) + ' – ' + shortDate(r.b) + filterText() + '</p>';
+  h += '<div class="chips" style="margin-top:0">' + Object.keys(BG).map(function (k) { return '<button class="chip"' + (k === g ? ' style="border-color:var(--acc);color:var(--text)"' : '') + ' data-bg="' + k + '">By ' + BG[k].toLowerCase() + '</button>'; }).join('') + '</div>';
+  if (!acts.length) { R.text = 'RepLog detail, ' + PERIOD_NAMES[$('rf-period').value] + ': no activities match the filters.'; return h + '<p class="muted">No activities match these filters.</p>'; }
+
+  // totals for the whole period
+  var t = rollUp(acts), rr = t.work ? Math.round(t.rest / t.work * 100) / 100 : null;
+  var hrs = t.active / 60;
+  h += '<div class="card"><h3 style="margin:0;font-size:16px">Time</h3>' + tbar(t) +
+       '<div class="legend"><span><i style="background:' + C_WORK + '"></i>Lifting / working</span><span><i style="background:' + C_REST + '"></i>Resting</span><span><i style="background:' + C_PAUSE + '"></i>Paused</span></div></div>';
+  h += '<div class="kpis">' +
+       kpi('Active', dur(t.active), 'lifting + resting') + kpi('Lifting', dur(t.work), t.active ? Math.round(100 * t.work / t.active) + '% of active' : '') + kpi('Resting', dur(t.rest), rr != null ? rr + ' min per lifting min' : '') +
+       kpi('Paused', dur(t.pause), 'not counted as active') + kpi('Sessions', t.sessions, t.days + ' day' + (t.days === 1 ? '' : 's')) + kpi('Avg session', dur(t.active / t.sessions), 'active') +
+       kpi('Activities', t.acts, Math.round(t.acts / t.sessions * 10) / 10 + ' per session') + kpi('Sets', fmtNum(t.sets)) + kpi('Reps', fmtNum(t.reps), 'reps × sets') +
+       kpi('Volume lb', fmtNum(t.vol), 'weight × reps × sets') + kpi('Heaviest', t.top ? t.top + ' lb' : '–', t.topName ? esc(t.topName) : '') + kpi('Avg effort', t.rpeN ? Math.round(t.rpeSum / t.rpeN * 10) / 10 + '/10' : '–') +
+       kpi('kcal', fmtNum(t.kcal)) + kpi('kcal / hour', hrs ? Math.round(t.kcal / hrs) : '–', 'of active time') + kpi('kcal / session', Math.round(t.kcal / t.sessions)) + '</div>';
+
+  // buckets
+  var keyFn = g === 'session' ? function (a) { return a.s.w; } : g === 'day' ? function (a) { return a.s.d; } : g === 'week' ? function (a) { return monday(a.s.d); } :
+              g === 'month' ? function (a) { return a.s.d.slice(0, 7); } : function (a) { return a.s.d.slice(0, 4); };
+  var order = [], by = {};
+  acts.forEach(function (a) { var k = keyFn(a); if (!by[k]) { by[k] = []; order.push(k); } by[k].push(a); });
+  var nameOf = function (k) {
+    var first = by[k][0];
+    if (g === 'session') return pd(first.s.d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) + (first.s.t ? ' · ' + new Date(first.s.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+    if (g === 'day') return pd(k).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    if (g === 'week') return 'Week of ' + shortDate(k);
+    if (g === 'month') return pd(k + '-01').toLocaleDateString([], { month: 'long', year: 'numeric' });
+    return k;
+  };
+  var chartLabel = function (k) {
+    var first = by[k][0];
+    if (g === 'session' || g === 'day') return shortDate(first.s.d);
+    if (g === 'week') return shortDate(k);
+    if (g === 'month') return pd(k + '-01').toLocaleDateString([], { month: 'short', year: '2-digit' });
+    return k;
+  };
+  var sums = order.map(function (k) { return rollUp(by[k]); });
+  if (order.length > 1) {
+    var tail = order.slice(-24), ts = sums.slice(-24);
+    h += '<div class="card"><h3 style="margin:0 0 4px;font-size:16px">Minutes by ' + BG[g].toLowerCase() + (order.length > 24 ? ' · latest 24' : '') + '</h3>' +
+      stackChart('ch-detail', tail.map(chartLabel), ts, tail.map(function (k, i) { var x = ts[i]; return nameOf(k) + ': lifting ' + Math.round(x.work) + ', resting ' + Math.round(x.rest) + ', paused ' + Math.round(x.pause) + ' min'; })) + '</div>';
+  }
+  h += '<p class="muted" style="margin-bottom:-6px">Newest first. Tap one to see every activity in it.</p>';
+  h += order.slice().reverse().map(function (k, idx) {
+    var x = by[k], u = sums[order.indexOf(k)];
+    var head = '<summary><div class="h"><span>' + esc(nameOf(k)) + '</span><b>' + Math.round(u.kcal) + ' kcal</b></div>' + tbar(u) +
+      '<div class="tmini"><span><b>' + dur(u.active) + '</b>active</span><span><b>' + dur(u.work) + '</b>lifting</span><span><b>' + dur(u.rest) + '</b>resting</span><span><b>' + dur(u.pause) + '</b>paused</span>' +
+      (g === 'session' ? '' : '<span><b>' + u.sessions + '</b>session' + (u.sessions === 1 ? '' : 's') + '</span>') +
+      '<span><b>' + u.acts + '</b>activities</span><span><b>' + fmtNum(u.sets) + '</b>sets</span><span><b>' + fmtNum(u.reps) + '</b>reps</span><span><b>' + fmtNum(u.vol) + '</b>lb lifted</span>' +
+      (u.top ? '<span><b>' + u.top + ' lb</b>heaviest</span>' : '') + (u.rpeN ? '<span><b>' + Math.round(u.rpeSum / u.rpeN * 10) / 10 + '</b>avg effort</span>' : '') + '</div></summary>';
+    var rows = x.slice().map(function (a) {
+      var s = a.s, bits = [];
+      if (a.load || a.sets || s.reps) bits.push((a.load ? a.load + ' lb · ' : '') + (a.sets || '–') + ' × ' + (s.reps || '–'));
+      if (a.vol) bits.push(fmtNum(a.vol) + ' lb lifted');
+      if (a.rpe) bits.push('effort ' + a.rpe + '/10');
+      var times = a.split ? 'Active ' + dur(a.active) + ' · lifting ' + dur(a.work) + ' · resting ' + dur(a.rest) : 'Active ' + dur(a.active) + ' (no set split)';
+      if (a.pause) times += ' · paused ' + dur(a.pause);
+      var when = g === 'session' ? (s.t ? new Date(s.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') : shortDate(s.d) + (s.t ? ' ' + new Date(s.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+      return '<div class="tact"><div class="top"><span>' + esc(a.m.name) + '</span><span>' + Math.round(a.kcal) + ' kcal</span></div><div class="sub">' + esc(when) + (bits.length ? ' · ' + esc(bits.join(' · ')) : '') + '<br>' + times + '</div></div>';
+    }).join('');
+    return '<details class="card bk"' + (idx === 0 && g === 'session' ? ' open' : '') + '>' + head + rows + '</details>';
+  }).join('');
+  if (t.splitN < t.acts) h += '<p class="muted">Activities logged without set tracking (most cardio) have no lifting/resting split, so all their active time counts as lifting / working.</p>';
+
+  R.text = 'RepLog detail — ' + PERIOD_NAMES[$('rf-period').value] + ' (' + r.a + ' to ' + r.b + ')' + filterText() + ', by ' + BG[g].toLowerCase() + '\n' +
+    'Totals: ' + t.sessions + ' sessions, ' + t.acts + ' activities, active ' + Math.round(t.active) + ' min (lifting ' + Math.round(t.work) + ', resting ' + Math.round(t.rest) + '), paused ' + Math.round(t.pause) + ' min, ' +
+    t.sets + ' sets, ' + t.reps + ' reps, volume ' + Math.round(t.vol) + ' lb, ' + Math.round(t.kcal) + ' kcal' + (t.top ? ', heaviest ' + t.top + ' lb (' + t.topName + ')' : '') + '\n' +
+    order.map(function (k, i) { var u = sums[i]; return '- ' + nameOf(k) + ': ' + u.acts + ' activities, active ' + Math.round(u.active) + ' min (lifting ' + Math.round(u.work) + ', resting ' + Math.round(u.rest) + '), paused ' + Math.round(u.pause) + ' min, ' + u.sets + ' sets, ' + u.reps + ' reps, ' + Math.round(u.vol) + ' lb, ' + Math.round(u.kcal) + ' kcal' +
+      (g === 'session' ? '\n' + by[k].map(function (a) { return '    · ' + a.m.name + ': ' + (a.load ? a.load + ' lb, ' : '') + (a.sets ? a.sets + ' x ' + (a.s.reps || '?') + ', ' : '') + 'lifting ' + Math.round(a.work * 10) / 10 + ' / resting ' + Math.round(a.rest * 10) / 10 + ' / paused ' + Math.round(a.pause * 10) / 10 + ' min, ' + Math.round(a.kcal) + ' kcal' + (a.rpe ? ', effort ' + a.rpe + '/10' : ''); }).join('\n') : ''); }).join('\n');
+  return h;
 }
 
 /* --- Machines --- */
