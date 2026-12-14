@@ -286,6 +286,30 @@ var INSTRUCTIONS = {
   .chart .tip { min-height: 20px; font-size: 14px; color: var(--soft); margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
   .legend { display: flex; gap: 14px; font-size: 13px; color: var(--soft); margin-top: 6px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  /* Print / PDF of the current report: white page, report only */
+  #r-print-head { display: none; }
+  @media print {
+    @page { margin: 12mm; }
+    :root { --bg:#fff; --card:#fff; --line:#C9CED3; --text:#111; --muted:#4A5258; --soft:#C9CED3; }
+    html, body { background: #fff !important; color: #111 !important; }
+    main { max-width: none; padding: 0; }
+    section:not(#s-reports), #busy, #toast, #s-reports > .row, #r-tabs, #r-filters, #b-print, #r-print-note, #b-ask-claude, #b-ask-claude + p,
+    #r-body button, #r-body .chips, .chart .tip { display: none !important; }
+    #s-reports { display: flex !important; }
+    #r-print-head { display: block; border-bottom: 2px solid #111; padding-bottom: 8px; }
+    #r-print-head h2 { margin: 0 0 4px; font-size: 20px; }
+    #r-print-head p { margin: 2px 0; font-size: 12px; color: #4A5258; }
+    .card { background: #fff !important; border: 1px solid #C9CED3 !important; break-inside: avoid; page-break-inside: avoid; }
+    details.bk > summary .h b::after { content: '' !important; }
+    .kpis { break-inside: avoid; }
+    svg text { fill: #333 !important; }
+    .noprint { display: none !important; }
+    .chart svg { max-height: 230px; width: 100%; }
+    .tbar span[style*="#C6F432"], .legend i[style*="#C6F432"] { background: #6E9400 !important; }
+    svg [stroke="#C6F432"] { stroke: #5B7A00 !important; }
+    svg [fill="#C6F432"] { fill: #6E9400 !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
   /* Detail report */
   .tbar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--line); margin: 8px 0 2px; }
   .tbar span { display: block; height: 100%; }
@@ -504,7 +528,10 @@ var INSTRUCTIONS = {
     <label class="rf-x">Machine<select id="rf-machine"></select></label>
     <label class="check rf-c"><input type="checkbox" id="rf-compare"> Compare with the previous period</label>
   </div>
+  <div id="r-print-head"></div>
   <div id="r-body" style="display:flex;flex-direction:column;gap:14px"></div>
+  <button class="secondary" id="b-print">🖨 Print / PDF</button>
+  <p class="muted" id="r-print-note" style="text-align:center;margin-top:-6px">Prints what's on screen as a clean white page. Choose Print, or Save to Files / share as PDF.</p>
   <button class="secondary" id="b-ask-claude">✦ Ask Claude about this report</button>
   <p class="muted" style="text-align:center;margin-top:-6px">Copies a summary of what's on screen and opens Claude. Paste it, then ask your question.</p>
 </section>
@@ -2129,7 +2156,7 @@ function renderDetailReport() {
     h += '<div class="card"><h3 style="margin:0 0 4px;font-size:16px">Minutes by ' + BG[g].toLowerCase() + (order.length > 24 ? ' · latest 24' : '') + '</h3>' +
       stackChart('ch-detail', tail.map(chartLabel), ts, tail.map(function (k, i) { var x = ts[i]; return nameOf(k) + ': lifting ' + Math.round(x.work) + ', resting ' + Math.round(x.rest) + ', paused ' + Math.round(x.pause) + ' min'; })) + '</div>';
   }
-  h += '<p class="muted" style="margin-bottom:-6px">Newest first. Tap one to see every activity in it.</p>';
+  h += '<p class="muted noprint" style="margin-bottom:-6px">Newest first. Tap one to see every activity in it.</p>';
   h += order.slice().reverse().map(function (k, idx) {
     var x = by[k], u = sums[order.indexOf(k)];
     var head = '<summary><div class="h"><span>' + esc(nameOf(k)) + '</span><b>' + Math.round(u.kcal) + ' kcal</b></div>' + tbar(u) +
@@ -2217,6 +2244,25 @@ function renderGoalsReport() {
 }
 
 /* --- Ask Claude: copy a plain-text summary of what's on screen, then open Claude --- */
+// Print / PDF: header with who, what and when; open every collapsed session so all activities print.
+$('b-print').onclick = function () {
+  var tabName = { live: 'Workout', stats: 'Stats', detail: 'Detail', machines: 'Machines', goals: 'Goals' }[R.tab] || 'Report';
+  var who = (DATA.user && DATA.user.full_name) || S.name || '';
+  var scope = '';
+  if (R.tab !== 'live' && R.tab !== 'goals') {
+    var r = periodRange();
+    scope = PERIOD_NAMES[$('rf-period').value] + ': ' + shortDate(r.a) + ' – ' + shortDate(r.b) + filterText();
+    if (R.tab === 'detail') scope += ' · by ' + (BG[R.bg || 'session'] || '').toLowerCase();
+  }
+  $('r-print-head').innerHTML = '<h2>RepLog · ' + esc(tabName) + ' report</h2>' + (who ? '<p><b>' + esc(who) + '</b></p>' : '') +
+    (scope ? '<p>' + esc(scope) + '</p>' : '') + '<p>Printed ' + esc(new Date().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) + '</p>';
+  var closed = [].slice.call(document.querySelectorAll('#r-body details:not([open])'));
+  closed.forEach(function (d) { d.open = true; });
+  var done = function () { closed.forEach(function (d) { d.open = false; }); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  setTimeout(function () { try { window.print(); } catch (e) { toast('Printing is not available here. Use Share → Print in Safari.', true); } }, 50);
+};
+
 $('b-ask-claude').onclick = function () {
   var txt = (R.text || '') + '\n\n(Calories are MET-based estimates. Volume = weight × reps × sets.)\nWhat stands out in this data? Give me 3 short insights and one suggestion for my next workouts.';
   var open = function () { window.open('https://claude.ai/new', '_blank'); };
