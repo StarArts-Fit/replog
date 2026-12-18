@@ -260,6 +260,15 @@ var INSTRUCTIONS = {
   .srow .rx b { display: block; color: var(--text); font-size: 15px; line-height: 44px; margin-top: 3px; font-variant-numeric: tabular-nums; }
   .srow .fix { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .chip.on { border-color: var(--acc); color: var(--text); }
+  .rpe-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .rpe-row { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
+  .rpe-row button { height: 40px; padding: 0; font-size: 15px; font-weight: 600; border-radius: 8px; background: transparent; color: var(--soft); border: 1px solid var(--line); position: relative; }
+  .rpe-row button.last { border-style: dashed; border-color: var(--acc); color: var(--text); }
+  .rpe-row button.last::after { content: 'last'; position: absolute; left: 0; right: 0; bottom: -1px; font-size: 8px; font-weight: 500; color: var(--acc); }
+  .rpe-row button.on { background: var(--acc); border-color: var(--acc); color: #000; }
+  .rpe-wrap.need { outline: 2px solid var(--err); outline-offset: 4px; border-radius: 10px; }
+  .srow .se { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11px; color: var(--soft); }
+  .srow .se select { height: 30px; width: auto; padding: 0 8px; font-size: 13px; }
   #toast { position: fixed; left: 16px; right: 16px; bottom: 20px; max-width: 448px; margin: 0 auto; padding: 14px 16px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-size: 15px; display: none; z-index: 9; }
   #toast.err { border-color: var(--err); color: var(--err); }
   .danger { background: transparent; color: var(--err); border: 1px solid var(--line); font-weight: 500; }
@@ -280,6 +289,7 @@ var INSTRUCTIONS = {
   .rpf label { font-size: 11px; gap: 3px; color: var(--muted); }
   .rpf input, .rpf select { height: 42px; font-size: 17px; font-weight: 600; padding: 0 10px; }
   .rpf .wide { grid-column: 1 / 4; }
+  .rpf .two { grid-column: 2 / 4; }
   .ch { display: flex; align-items: center; gap: 12px; padding: 14px; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; height: auto; border-radius: 0; font-weight: 600; font-size: 16px; }
   .ch:last-child { border-bottom: 0; }
   .ch small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; margin-top: 3px; line-height: 1.35; }
@@ -294,7 +304,14 @@ var INSTRUCTIONS = {
   .pi.next { background: rgba(198,244,50,.08); }
   .pi.done { color: var(--muted); }
   .pi .st { width: 22px; flex: 0 0 22px; color: var(--acc); font-weight: 700; }
-  .tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .fd-row { display: flex; gap: 10px; align-items: flex-start; }
+  .fd-row .t { width: 64px; flex: 0 0 64px; color: var(--muted); font-size: 13px; padding-top: 2px; }
+  .fd-row .k { text-align: right; white-space: nowrap; font-weight: 600; }
+  .fd-row .k small { display: block; font-weight: 400; }
+  .fbar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 4px 0 10px; }
+  .fbar div { height: 100%; background: var(--acc); }
+  .fbar.over div { background: var(--err); }
   .tabs button { height: 40px; font-size: 13px; padding: 0 2px; font-weight: 600; background: var(--card); color: var(--soft); border: 1px solid var(--line); border-radius: 10px; }
   .tabs button.on { background: var(--acc); color: #0F1214; border-color: var(--acc); }
   .filters { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
@@ -411,10 +428,20 @@ var INSTRUCTIONS = {
   </div>
   <div class="card">
     <div class="row between"><h2>Body weight</h2><span class="muted" id="h-weight">–</span></div>
+    <p class="muted" id="h-weighed" style="margin:-4px 0 0;font-size:13px"></p>
     <div class="row" style="margin-top:12px">
       <input id="f-weight" type="number" inputmode="decimal" placeholder="Today's weight (lb)">
       <button class="ghost" id="b-weight" style="width:120px">Save</button>
     </div>
+  </div>
+  <div class="card">
+    <div class="row between"><h2>Food today</h2><button class="chip" id="b-food-home" style="margin:0">🍽 Food</button></div>
+    <div class="grid3" style="margin-top:12px">
+      <div class="stat"><div class="k">Eaten</div><div class="v" id="hf-kcal">–</div></div>
+      <div class="stat"><div class="k">Protein</div><div class="v" id="hf-p">–</div></div>
+      <div class="stat"><div class="k">Left</div><div class="v" id="hf-left">–</div></div>
+    </div>
+    <p class="muted" id="hf-note" style="margin-top:8px"></p>
   </div>
   <button class="primary" id="b-start" style="height:60px;font-size:18px">Start workout</button>
   <div class="card">
@@ -488,10 +515,11 @@ var INSTRUCTIONS = {
   <div class="list">
     <button class="item" id="b-to-profile"><span class="grow">Profile<small>Name, phone, height, birth year, activity</small></span><span class="muted">›</span></button>
     <button class="item" id="b-to-goals"><span class="grow">Goals<small>Add, edit or finish your goals</small></span><span class="muted">›</span></button>
+    <button class="item" id="b-to-ckey"><span class="grow">Claude food key<small>Lets Claude add the food you send it</small></span><span class="muted">›</span></button>
     <button class="item" id="b-to-watch"><span class="grow">Apple Watch<small>Set, Pause and End from your watch</small></span><span class="muted">›</span></button>
   </div>
   <button class="danger" id="b-logout">Log out</button>
-  <p class="muted" style="text-align:center">RepLog version 2026-12-17a</p>
+  <p class="muted" style="text-align:center">RepLog version 2026-12-18a</p>
 </section>
 <section id="s-watch">
   <div class="row"><button class="icon" data-go="settings" aria-label="Back">‹</button><h1>Apple Watch</h1></div>
@@ -527,10 +555,72 @@ var INSTRUCTIONS = {
     <p class="muted">Each press takes a second or two and needs the phone nearby or Wi-Fi. When you pick up the phone, the timer catches up with what you pressed on the watch.</p>
   </div>
 </section>
+<!-- FOOD -->
+<section id="s-food">
+  <div class="row between"><div class="row"><button class="icon" data-go="home" aria-label="Back">‹</button><h1>Food</h1></div><button class="chip" id="b-fd-refresh" style="margin:0">↻</button></div>
+  <div class="row between">
+    <button class="icon" id="b-fd-prev" aria-label="Day before">‹</button>
+    <div style="text-align:center;flex:1"><b id="fd-day"></b><div class="muted" id="fd-sub" style="font-size:13px"></div></div>
+    <button class="icon" id="b-fd-next" aria-label="Day after">›</button>
+  </div>
+  <div class="card">
+    <div class="grid3">
+      <div class="stat"><div class="k">Eaten</div><div class="v" id="fd-kcal">–</div></div>
+      <div class="stat"><div class="k">Protein</div><div class="v" id="fd-p">–</div></div>
+      <div class="stat"><div class="k">Workout burn</div><div class="v" id="fd-act">–</div></div>
+    </div>
+    <div id="fd-bars" style="margin-top:10px"></div>
+  </div>
+  <div class="card" style="padding:0"><div class="list" id="fd-list"></div></div>
+  <div class="grid2">
+    <button class="primary" id="b-fd-add">+ Add food</button>
+    <button class="ghost" id="b-fd-paste">📋 Paste from Claude</button>
+  </div>
+  <p class="muted">Tip: send a photo or a description of your meal to Claude. Claude estimates it and adds it here for you (Settings › Claude food key), or gives you lines to paste.</p>
+</section>
+<section id="s-fedit">
+  <div class="row"><button class="icon" id="b-fe-back" aria-label="Back">‹</button><h1 id="fe-title">Add food</h1></div>
+  <div class="grid2">
+    <label>Date<input id="fe-date" type="date"></label>
+    <label>Time<input id="fe-time" type="time"></label>
+  </div>
+  <label>Meal<select id="fe-meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option><option>Drink</option></select></label>
+  <label>Food or drink<input id="fe-food" maxlength="120" placeholder="e.g. Chicken curry with rice"></label>
+  <label>Amount<input id="fe-amount" maxlength="80" placeholder="e.g. ½ cup rice, 1 cup curry"></label>
+  <div class="grid2">
+    <label>kcal<input id="fe-kcal" class="big" type="number" inputmode="numeric"></label>
+    <label>Protein (g)<input id="fe-p" class="big" type="number" inputmode="decimal"></label>
+  </div>
+  <label>How estimated<select id="fe-how"><option>Typed</option><option>Claude estimate</option><option>Photo estimate</option><option>Label</option><option>Recipe</option></select></label>
+  <label>Notes<input id="fe-notes" maxlength="200"></label>
+  <button class="primary" id="b-fe-save">Save</button>
+  <button class="danger" id="b-fe-del">Delete entry</button>
+</section>
+<section id="s-fpaste">
+  <div class="row"><button class="icon" id="b-fp-back" aria-label="Back">‹</button><h1>Paste from Claude</h1></div>
+  <p class="muted">Paste the lines Claude gave you (one food per line), or rows copied from the Claude Food log. Entries already in RepLog are skipped, so pasting twice adds nothing.</p>
+  <textarea id="fp-text" style="height:180px;font-size:14px" placeholder="FOOD | 2026-12-18 | 10:00 AM | Breakfast | Boiled egg | 1 large | 78 | 6.3 | Photo estimate"></textarea>
+  <button class="secondary" id="b-fp-check">Check</button>
+  <div class="card" id="fp-preview" style="display:none;padding:0"><div class="list" id="fp-list"></div></div>
+  <button class="primary" id="b-fp-add" style="display:none">Add</button>
+</section>
+<section id="s-ckey">
+  <div class="row"><button class="icon" data-go="settings" aria-label="Back">‹</button><h1>Claude food key</h1></div>
+  <p class="muted">With this key, Claude can add the food you send it (a photo or a description) straight into your RepLog Food log, and fix or delete food entries when you correct it. It cannot see or change anything else. Making a new key stops the old one.</p>
+  <div class="card">
+    <p class="muted" id="ck-note">Make a key, then paste it to Claude in your Fitness project.</p>
+    <div id="ck-box" style="display:none">
+      <label>Claude food key<input id="ck-key" readonly></label>
+      <button class="secondary" id="b-copy-ckey">Copy key</button>
+    </div>
+    <button class="primary" id="b-ckey">Make Claude food key</button>
+  </div>
+</section>
+
 <section id="s-reports">
   <div class="row between"><div class="row"><button class="icon" id="b-reports-back" aria-label="Back">‹</button><h1>Reports</h1></div><button class="chip" id="b-r-refresh" style="margin:0">↻ Refresh</button></div>
   <div class="tabs" id="r-tabs">
-    <button data-rt="live">Workout</button><button data-rt="stats">Stats</button><button data-rt="detail">Detail</button><button data-rt="machines">Machines</button><button data-rt="goals">Goals</button>
+    <button data-rt="live">Workout</button><button data-rt="stats">Stats</button><button data-rt="detail">Detail</button><button data-rt="machines">Machines</button><button data-rt="goals">Goals</button><button data-rt="food">Food</button>
   </div>
   <div class="card filters" id="r-filters">
     <div class="grid2">
@@ -599,6 +689,7 @@ var INSTRUCTIONS = {
   <label>Goal type<select id="gf-type">
     <option>Target body weight</option><option>Workouts per week</option><option>Active kcal per week</option>
     <option>Active minutes per week</option><option>Strength (load x reps)</option><option>Body fat %</option><option>Waist</option><option>Streak (weeks)</option>
+    <option>Food kcal per day</option><option>Protein per day</option>
   </select></label>
   <div id="gf-strength" style="display:none;flex-direction:column;gap:16px">
     <label>Machine<select id="gf-machine"></select></label>
@@ -634,6 +725,7 @@ var INSTRUCTIONS = {
     <label><span id="pl-reps-l">Reps per set</span><input id="f-reps" class="big" type="number" inputmode="numeric" value="12"></label>
     <label>Sets<input id="f-sets" class="big" type="number" inputmode="numeric" value="3"></label>
   </div>
+  <p class="acc" id="pl-target" style="font-size:16px;font-weight:600;display:none"></p>
   <p class="acc" id="pl-last" style="font-size:14px"></p>
   <p class="muted" id="pl-note"></p>
   <div id="pl-cardio" style="display:none"></div>
@@ -653,11 +745,15 @@ var INSTRUCTIONS = {
 <!-- ACTIVE -->
 <section id="s-active">
   <div class="band" id="a-band"><span class="dot" id="a-dot"></span><span id="a-status">Recording</span></div>
-  <div style="text-align:center"><h2 id="a-name"></h2><p class="muted" id="a-plan"></p></div>
+  <div style="text-align:center"><h2 id="a-name"></h2><p class="muted" id="a-plan"></p><p class="acc" id="a-goal" style="font-weight:600;display:none"></p></div>
   <div class="timer" id="a-ring"><div class="t" id="a-clock">00:00</div><div class="muted" id="a-clock-l" style="text-align:center">active time</div></div>
   <div class="card restbox" id="a-restbox" style="display:none">
     <div class="row between" id="a-repsrow"><span id="a-repsl">Reps in set 1</span><div class="stepper"><button class="mini" id="b-rep-dn" aria-label="One rep fewer">−</button><b id="a-reps">–</b><button class="mini" id="b-rep-up" aria-label="One rep more">+</button></div></div>
     <div class="row between"><span>Rest target</span><div class="stepper"><button class="mini" id="b-rest-dn" aria-label="15 seconds less">−</button><b id="a-target">2:00</b><button class="mini" id="b-rest-up" aria-label="15 seconds more">+</button><button class="mini" id="b-rest-snd" aria-label="Sound when rest is done">🔔</button></div></div>
+  </div>
+  <div class="card rpe-wrap" id="a-rpe" style="display:none">
+    <div class="row between"><span>Last set done · how hard was it?</span><span id="a-rpe-v" class="acc"></span></div>
+    <div class="rpe-row" id="a-rpe-row"></div>
   </div>
   <div class="grid3" id="a-split">
     <div class="card stat"><div class="k">Lifting</div><div class="v" id="a-work" style="font-size:18px">0:00</div></div>
@@ -695,9 +791,11 @@ var INSTRUCTIONS = {
   </div>
   <div id="l-cardio" style="display:none"></div>
   <label id="l-effort-wrap" style="display:none">Effort<select id="f-leffort"><option value="5">Moderate</option><option value="9">Vigorous</option></select></label>
-  <label id="l-rpe-wrap">How hard did it feel? <span id="l-rpe-v" class="acc">7</span> / 10
-    <input id="f-rpe" type="range" min="1" max="10" value="7">
-  </label>
+  <div id="l-rpe-wrap" class="rpe-wrap">
+    <div class="row between"><span>How hard did it feel?</span><span id="l-rpe-v" class="acc"></span></div>
+    <div class="rpe-row" id="l-rpe"></div>
+    <div class="row between"><span class="muted" id="l-rpe-hint" style="font-size:12px"></span><button class="link" id="b-rpe-skip" style="width:auto;padding:0 4px">Skip</button></div>
+  </div>
   <label>Notes (optional)<textarea id="f-notes"></textarea></label>
   <div style="flex:1"></div>
   <button class="primary" id="b-save-same">Save · same machine, new weight</button>
@@ -713,6 +811,7 @@ var INSTRUCTIONS = {
 <section id="s-summary">
   <div><p class="muted" id="u-when"></p><h1>Workout complete</h1></div>
   <div class="hero"><div style="font-weight:600;font-size:14px">Calories burned</div><div class="n" id="u-kcal">0</div><div style="font-size:14px" id="u-pct"></div></div>
+  <div class="card rpe-wrap" id="u-rpe" style="display:none"></div>
   <div class="grid3">
     <div class="card stat"><div class="k">Duration</div><div class="v" id="u-min" style="font-size:18px"></div></div>
     <div class="card stat"><div class="k">Activities</div><div class="v" id="u-count" style="font-size:18px"></div></div>
@@ -818,10 +917,11 @@ function boot() {
   busy(true, 'Loading…');
   call('init', { user_id: S.user_id }).then(function (o) {
     busy(false);
-    DATA.machines = o.machines; DATA.lookup = o.lookup; DATA.kg = o.latestWeightKg; DATA.lb = o.latestWeightLb; DATA.week = o.week; DATA.user = o.user; DATA.goals = o.goals || [];
+    DATA.machines = o.machines; DATA.lookup = o.lookup; DATA.kg = o.latestWeightKg; DATA.lb = o.latestWeightLb; DATA.lastWeighIn = o.lastWeighIn || null; DATA.week = o.week; DATA.user = o.user; DATA.goals = o.goals || [];
     DATA.recent = o.recent || null;   // null = Code.gs not yet updated
     DATA.templates = o.templates || [];
     DATA.features = o.features || null;
+    DATA.food = o.food || null;      // null = Code.gs not yet updated
     if (o.user) S.name = o.user.full_name;
     save(); renderHome();
     if (S.current && S.current.start && !S.current.end) { renderActive(); show('active'); }
@@ -900,7 +1000,8 @@ function howtoHtml(m) {
 /* ---------- goals & profile ---------- */
 function refreshGoals() { call('getGoals', {}).then(function (o) { DATA.goals = o.goals; renderGoalsHome(); }).catch(function () {}); }
 var UNITS = { 'Target body weight': 'lb', 'Workouts per week': 'workouts', 'Active kcal per week': 'kcal',
-  'Active minutes per week': 'min', 'Strength (load x reps)': 'lb', 'Body fat %': '%', 'Waist': 'in', 'Streak (weeks)': 'weeks' };
+  'Active minutes per week': 'min', 'Strength (load x reps)': 'lb', 'Body fat %': '%', 'Waist': 'in', 'Streak (weeks)': 'weeks',
+  'Food kcal per day': 'kcal', 'Protein per day': 'g' };
 function goalTitle(g) {
   if (g.goal_type === 'Strength (load x reps)') {
     var mname = String(g.notes || '').replace(/^M\d+\s*·?\s*/, '');
@@ -909,6 +1010,8 @@ function goalTitle(g) {
   if (g.goal_type === 'Target body weight') return 'Weight: ' + g.target_value + ' lb';
   return g.goal_type + ': ' + g.target_value + ' ' + (UNITS[g.goal_type] || g.unit || '');
 }
+// "Apr 1, 2027" from the goal's by_date (saved at noon, so no time zone moves the day)
+function goalDate(d) { var x = new Date(d); return isNaN(x) ? '' : x.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }); }
 // returns { text, frac (0-1 or null) }
 function goalProgress(g) {
   var cur = g.current, t = Number(g.target_value), st = g.start_value === '' ? null : Number(g.start_value);
@@ -922,6 +1025,8 @@ function goalProgress(g) {
       var txt = 'Now ' + cur + ' lb · ' + Math.abs(left) + ' lb to go';
       if (weeks && weeks > 0) txt += ' · ' + Math.round(Math.abs(left) / weeks * 10) / 10 + ' lb/week';
       return { text: txt, frac: st != null && st !== t ? Math.max(0, Math.min(1, (st - cur) / (st - t))) : null };
+    case 'Food kcal per day': case 'Protein per day':
+      return { text: Math.round(cur || 0).toLocaleString() + ' of ' + t.toLocaleString() + ' ' + UNITS[g.goal_type] + ' today', frac: t ? Math.min(1, (cur || 0) / t) : null };
     case 'Workouts per week': case 'Active kcal per week': case 'Active minutes per week':
       return { text: (cur || 0).toLocaleString() + ' of ' + t.toLocaleString() + ' this week', frac: t ? Math.min(1, (cur || 0) / t) : null };
     case 'Strength (load x reps)':
@@ -934,7 +1039,7 @@ function goalHtml(g, withActions) {
   var pr = goalProgress(g);
   var h = '<div class="goal"><div class="row between"><b style="font-size:15px">' + esc(goalTitle(g)) + '</b>' +
     (g.status !== 'Active' ? '<span class="muted">' + esc(g.status) + '</span>' : '') + '</div>' +
-    '<div class="muted" style="margin-top:4px">' + esc(pr.text) + '</div>' +
+    '<div class="muted" style="margin-top:4px">' + esc(pr.text + (g.by_date && !/per (week|day)/.test(g.goal_type) && g.status !== 'Achieved' ? ' · by ' + goalDate(g.by_date) : '')) + '</div>' +
     (pr.frac != null ? '<div class="bar"><div style="width:' + Math.round(pr.frac * 100) + '%"></div></div>' : '');
   if (withActions) h += '<div class="chips"><button class="chip" data-gedit="' + esc(g.goal_id) + '">Edit</button>' +
     (g.status === 'Active' ? '<button class="chip" data-gstat="Achieved" data-gid="' + esc(g.goal_id) + '">Mark achieved</button>' :
@@ -974,12 +1079,12 @@ function fillMachineSelect() {
     return '<option value="' + esc(m.machine_id) + '">' + esc(m.name) + '</option>'; }).join('');
 }
 function syncGoalForm() {
-  var t = $('gf-type').value, strength = t === 'Strength (load x reps)', weekly = /per week/.test(t);
+  var t = $('gf-type').value, strength = t === 'Strength (load x reps)', weekly = /per (week|day)/.test(t);
   $('gf-strength').style.display = strength ? 'flex' : 'none';
   $('gf-target-label').textContent = 'Target (' + UNITS[t] + ')';
   $('gf-start-wrap').style.display = weekly ? 'none' : 'flex';
   $('gf-date-wrap').style.display = weekly ? 'none' : 'flex';
-  $('gf-hint').textContent = weekly ? 'Weekly goals reset every Monday.' : (t === 'Target body weight' ? 'Starting value = your weight today. Progress uses your weigh-ins.' : '');
+  $('gf-hint').textContent = /per day/.test(t) ? 'Daily goals compare with today\'s Food log.' : weekly ? 'Weekly goals reset every Monday.' : (t === 'Target body weight' ? 'Starting value = your weight today. Progress uses your weigh-ins.' : '');
 }
 function openGoalForm(g) {
   editingGoal = g || null;
@@ -1053,13 +1158,19 @@ function renderHome() {
   $('w-kcal').textContent = fmtNum(w.kcal);
   $('h-target').textContent = w.kcalTarget ? Math.round(100 * (w.kcal || 0) / w.kcalTarget) + '% of ' + w.kcalTarget.toLocaleString() + ' kcal' : '';
   $('h-weight').textContent = DATA.lb ? DATA.lb + ' lb' : (DATA.kg ? Math.round(DATA.kg * 2.20462 * 10) / 10 + ' lb' : 'not set — add it');
+  // Weigh-in reminder: how long since the last weigh-in, highlighted after 7 days.
+  var wd = DATA.lastWeighIn ? nDays(DATA.lastWeighIn, ds(new Date())) - 1 : null, we = $('h-weighed');
+  we.textContent = wd == null ? '' : wd <= 0 ? 'Weighed today ✓' : 'Last weighed ' + (wd === 1 ? 'yesterday' : wd + ' days ago') + (wd >= 7 ? ' · time to weigh in (same morning each week)' : '');
+  we.style.color = wd != null && wd >= 7 ? 'var(--err)' : '';
+  we.style.fontWeight = wd != null && wd >= 7 ? '600' : '';
   $('b-start').textContent = S.workout ? 'Resume workout' : 'Start workout';
+  renderFoodHome();
 }
 $('b-weight').onclick = function () {
   var lb = n($('f-weight').value); if (!lb) { toast('Enter your weight in lb.', true); return; }
   busy(true);
   call('logWeight', { user_id: S.user_id, weight_lb: lb }).then(function (o) {
-    busy(false); DATA.kg = o.latestWeightKg; DATA.lb = o.latestWeightLb; $('f-weight').value = ''; renderHome(); refreshGoals(); toast(o.updated ? 'Today\'s weight updated' : 'Weight saved');
+    busy(false); DATA.kg = o.latestWeightKg; DATA.lb = o.latestWeightLb; DATA.lastWeighIn = ds(new Date()); $('f-weight').value = ''; renderHome(); refreshGoals(); toast(o.updated ? 'Today\'s weight updated' : 'Weight saved');
   }).catch(function (e) { busy(false); toast(e.message, true); });
 };
 $('b-start').onclick = function () {
@@ -1099,6 +1210,8 @@ $('ch-list').onclick = function (e) {
         var m = machineOf(it.machine_id), rec = lastFor(m);
         var c = rec ? planItem(m, rec) : Object.assign({}, it, { done: false });
         c.tplText = itemText(it, m);
+        c.min = it.min != null ? it.min : null; c.note = it.note || null;          // targets always come from the template
+        c.segs = it.segs && it.segs.length ? it.segs.map(function (x) { return { m: x.m, v: x.v }; }) : null;
         return c;
       }) };
   }
@@ -1148,6 +1261,11 @@ function itemsHtml(items, opts) {
     else if (key) f = '<label class="wide">' + (unitFor(key) === 'mph' ? 'Speed (mph)' : 'Average watts') + '<input type="number" inputmode="decimal" data-i="' + i + '" data-f="setting" value="' + (it.setting == null ? '' : it.setting) + '"></label>';
     var sub = f ? '' : 'Effort rated after you finish';
     if (it.tplText && it.tplText !== itemText(it, m)) sub = 'Template: ' + it.tplText;
+    // targets: minutes (not for lifts) and a short note, e.g. "90 W, damper 4" or "warm up 270 × 10 first"
+    var tg = (isStrength(m) ? '' : '<label>Target min<input type="number" inputmode="decimal" data-i="' + i + '" data-f="min" value="' + (it.min == null ? '' : it.min) + '"></label>') +
+      '<label class="' + (isStrength(m) ? 'wide' : 'two') + '">Target / note<input type="text" maxlength="80" data-i="' + i + '" data-f="note" value="' + esc(it.note || '') + '" placeholder="' + (isStrength(m) ? 'e.g. warm up first' : 'e.g. effort 5–6, damper 4') + '"></label>';
+    if (it.segs && it.segs.length) tg += '<div class="wide muted" style="font-size:12px">Intervals: ' + esc(segsText(it.segs, m)) + ' <button class="mini" data-nosegs="' + i + '" style="width:auto;padding:0 8px;height:26px">Remove</button></div>';
+    f += tg;
     return '<div class="rp"><div class="row" style="gap:8px"><span class="no">' + (i + 1) + '</span><span class="nm">' + esc(m.name) +
       (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
       '<button class="mini" data-mv="-1" data-i="' + i + '" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
@@ -1159,14 +1277,15 @@ function itemsHtml(items, opts) {
 function wireItems(listId, getItems, redraw) {
   var set = function (el) {
     var i = el.getAttribute('data-i'), f = el.getAttribute('data-f'), items = getItems(); if (i == null || !f || !items || !items[+i]) return;
-    items[+i][f] = f === 'effort' ? el.value : n(el.value); if (S.tpl && items === S.tpl.items) S.tpl.dirty = true; save();
+    items[+i][f] = f === 'effort' ? el.value : f === 'note' ? (el.value.trim() || null) : n(el.value); if (S.tpl && items === S.tpl.items) S.tpl.dirty = true; save();
   };
   $(listId).addEventListener('input', function (e) { set(e.target); });
   $(listId).addEventListener('change', function (e) { set(e.target); });
   $(listId).addEventListener('click', function (e) {
     var items = getItems(); if (!items) return;
-    var mv = e.target.closest('[data-mv]'), del = e.target.closest('[data-del]');
-    if (mv) { var i = +mv.getAttribute('data-i'), j = i + +mv.getAttribute('data-mv'); if (j < 0 || j >= items.length) return; var t = items[i]; items[i] = items[j]; items[j] = t; }
+    var mv = e.target.closest('[data-mv]'), del = e.target.closest('[data-del]'), ns = e.target.closest('[data-nosegs]');
+    if (ns) items[+ns.getAttribute('data-nosegs')].segs = null;
+    else if (mv) { var i = +mv.getAttribute('data-i'), j = i + +mv.getAttribute('data-mv'); if (j < 0 || j >= items.length) return; var t = items[i]; items[i] = items[j]; items[j] = t; }
     else if (del) items.splice(+del.getAttribute('data-del'), 1);
     else return;
     if (S.tpl && items === S.tpl.items) S.tpl.dirty = true;
@@ -1200,7 +1319,17 @@ $('b-rp-savet').onclick = function () {
 
 /* ---------- templates ---------- */
 function templateById(id) { return (DATA.templates || []).find(function (t) { return t.template_id === id; }) || null; }
-function cloneItems(items) { return items.map(function (it) { return { machine_id: it.machine_id, load: it.load, reps: it.reps, sets: it.sets, setting: it.setting, effort: it.effort }; }); }
+function cloneItems(items) { return items.map(function (it) { return { machine_id: it.machine_id, load: it.load, reps: it.reps, sets: it.sets, setting: it.setting, effort: it.effort,
+  min: it.min != null ? it.min : null, note: it.note || null, segs: it.segs ? it.segs.map(function (x) { return { m: x.m, v: x.v }; }) : null }; }); }
+// The template's targets: "25 min · 90 W, damper 4" (+ the interval pattern, if any)
+function segsText(segs, m) {
+  if (!segs || !segs.length) return '';
+  var key = lookupKey(m), u = key ? unitFor(key) : '';
+  return segs.map(function (x) { return x.m + ' min @ ' + x.v; }).join(', ') + (u ? ' ' + u : '');
+}
+function targetText(it, m) {
+  return [it.min ? it.min + ' min' : '', it.note || '', m ? segsText(it.segs, m) : ''].filter(Boolean).join(' · ');
+}
 function renderTemplates() {
   var ts = DATA.templates || [];
   $('tl-list').innerHTML = ts.map(function (t) {
@@ -1333,7 +1462,7 @@ function renderPlanCard() {
     '<div class="list">' + p.map(function (it, i) {
       var m = machineOf(it.machine_id) || { name: it.machine_id, category: '' };
       return '<button class="pi' + (it.done ? ' done' : (i === nx ? ' next' : '')) + '" data-pi="' + i + '"><span class="st">' + (it.done ? '✓' : (i === nx ? '▶' : i + 1)) + '</span><span style="flex:1;min-width:0">' +
-        esc(m.name) + '<small>' + esc(itemText(it, m) || (it.done ? 'Done' : '')) + '</small></span>' + (it.done ? '' : '<span class="muted">›</span>') + '</button>';
+        esc(m.name) + '<small>' + esc([itemText(it, m), it.done ? '' : targetText(it, m)].filter(Boolean).join(' · ') || (it.done ? 'Done' : '')) + '</small></span>' + (it.done ? '' : '<span class="muted">›</span>') + '</button>';
     }).join('') + '</div>' + (nx < 0 ? '<p class="muted" style="margin-top:8px">Plan done. Pick another machine below, or finish.</p>' : '<p class="muted" style="margin-top:8px">Or pick a different machine below.</p>');
 }
 $('p-plan').onclick = function (e) {
@@ -1400,7 +1529,14 @@ function openPlan(m, opts) {
   $('pl-strength').style.display = strength ? 'grid' : 'none';
   $('pl-cardio').style.display = (key && key !== 'Elliptical') ? 'block' : 'none';
   $('pl-effort').style.display = key === 'Elliptical' ? 'block' : 'none';
-  if (key && key !== 'Elliptical') { S.current.cv = cvFrom(rec, v.setting); ivRender('pl-cardio', S.current, key); }
+  S.current.tmin = v.min || null; S.current.tnote = v.note || null;
+  $('pl-target').textContent = (v.min || v.note) ? 'Target: ' + [v.min ? v.min + ' min' : '', v.note || ''].filter(Boolean).join(' · ') : '';
+  $('pl-target').style.display = (v.min || v.note) ? 'block' : 'none';
+  if (key && key !== 'Elliptical') {
+    S.current.cv = cvFrom(rec, v.setting);
+    if (v.segs && v.segs.length) S.current.cv = { mode: 'int', v: v.setting != null ? v.setting : null, segs: v.segs.map(function (x) { return { m: x.m, v: x.v }; }) };
+    ivRender('pl-cardio', S.current, key);
+  }
   if (key === 'Elliptical') $('f-effort').value = v.effort || '5';
   $('f-load').value = v.load != null ? v.load : '';
   $('f-reps').value = v.reps != null ? v.reps : 12;
@@ -1655,6 +1791,7 @@ function tick() {
   $('a-kcal').textContent = Math.round(kcal) + ' kcal';
   var setNo = t.setsDone + 1;
   if (t.ended && !c.end) { finishActive(); return; }
+  tickGoal(c, t);
   $('a-band').classList.toggle('paused', !!t.paused);
   var nowK = t.paused ? 'a-pause' : (!c.split || t.phase !== 'rest') ? 'a-work' : 'a-rest';
   ['a-work', 'a-rest', 'a-pause'].forEach(function (id) { $(id).parentNode.classList.toggle('now', id === nowK); });
@@ -1667,6 +1804,55 @@ function tick() {
   $('b-set').classList.toggle('live', t.phase !== 'rest' && !t.paused);   // yellow while a set is being lifted
   $('b-pause').textContent = t.paused ? '▶ Resume' : '❚❚ Pause';
   tickDone(c, t, setNo);
+  tickRpe(c, t);
+}
+
+// The template's target for this activity: minutes counting down to the target, then "reached" with one beep.
+function tickGoal(c, t) {
+  var el = $('a-goal');
+  if (!c.tmin && !c.tnote) { el.style.display = 'none'; return; }
+  var sec = c.tmin ? c.tmin * 60 - (t.work + t.rest) : null, parts = [];
+  if (c.tmin) parts.push(sec > 0 ? 'Target ' + c.tmin + ' min · ' + clock(Math.ceil(sec)) + ' to go' : 'Target ' + c.tmin + ' min reached ✓');
+  if (c.tnote) parts.push(c.tnote);
+  el.textContent = parts.join(' · '); el.style.display = 'block';
+  if (c.tmin && sec <= 0 && !c.tbeeped && !t.paused) { c.tbeeped = true; save(); if (sec > -5) beep(); }
+  if (c.tmin && !c.split) keepAwake(sec > 0 && sec < 30);
+}
+
+/* ---------- effort (1-10) ---------- */
+// c.rpe = chosen effort, c.rpeSkip = skipped on purpose. Last session's effort is marked "last": one tap confirms it.
+function lastRpe(c) { var r = DATA.recent && DATA.recent.lastByMachine && DATA.recent.lastByMachine[c.machine.machine_id]; return r && r.rpe ? r.rpe : null; }
+function setMaxEffort(det) { return (det || []).reduce(function (m, s) { return s.e > m ? s.e : m; }, 0) || null; }
+function rpeButtons(c) {
+  var last = lastRpe(c);
+  return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (k) {
+    return '<button data-rpe="' + k + '" class="' + (c.rpe === k ? 'on' : '') + (last === k && c.rpe !== k ? ' last' : '') + '" aria-label="Effort ' + k + '">' + k + '</button>';
+  }).join('');
+}
+function rpeWord(k) { return k <= 3 ? 'easy' : k <= 5 ? 'moderate' : k <= 7 ? 'hard' : k <= 9 ? 'very hard' : 'all out'; }
+function rpeRender() {
+  var c = S.current; if (!c) return;
+  var last = lastRpe(c), mx = setMaxEffort(c.det);
+  $('l-rpe').innerHTML = rpeButtons(c);
+  $('l-rpe-v').textContent = c.rpe ? c.rpe + ' / 10 · ' + rpeWord(c.rpe) : c.rpeSkip ? 'skipped' : '';
+  $('l-rpe-hint').textContent = mx && c.rpe === mx ? 'Your hardest set (' + mx + ').' : last && !c.rpe ? 'Last time: ' + last + '. Tap it to keep the same.' : c.rpe ? '' : 'Needed to save.';
+  $('b-rpe-skip').style.display = c.rpe || c.rpeSkip ? 'none' : 'block';
+  if ($('a-rpe').style.display !== 'none') { $('a-rpe-row').innerHTML = rpeButtons(c); $('a-rpe-v').textContent = c.rpe ? c.rpe + ' · ' + rpeWord(c.rpe) : ''; }
+}
+function pickRpe(e) {
+  var b = e.target.closest('[data-rpe]'), c = S.current; if (!b || !c) return;
+  var k = +b.getAttribute('data-rpe'); c.rpe = c.rpe === k ? null : k; c.rpeSkip = false; save();
+  $('l-rpe-wrap').classList.remove('need'); rpeRender();
+}
+$('l-rpe').onclick = pickRpe;
+$('a-rpe-row').onclick = function (e) { pickRpe(e); $('a-rpe').style.display = 'flex'; $('a-rpe-row').innerHTML = rpeButtons(S.current); };
+$('b-rpe-skip').onclick = function () { var c = S.current; if (!c) return; c.rpe = null; c.rpeSkip = true; save(); $('l-rpe-wrap').classList.remove('need'); rpeRender(); };
+// On the active screen: once the planned sets are done (resting after the last one), ask for the effort right away.
+function tickRpe(c, t) {
+  var show_ = isStrength(c.machine) && !c.override && c.sets && t.setsDone >= c.sets && t.phase === 'rest' && !t.paused;
+  var el = $('a-rpe'), was = el.style.display !== 'none';
+  el.style.display = show_ ? 'flex' : 'none';
+  if (show_ && !was) { $('a-rpe-row').innerHTML = rpeButtons(c); $('a-rpe-v').textContent = c.rpe ? c.rpe + ' · ' + rpeWord(c.rpe) : ''; }
 }
 
 /* ---------- this set / this rest / rest countdown ---------- */
@@ -1861,9 +2047,10 @@ function renderLog() {
   $('l-effort-wrap').style.display = key === 'Elliptical' ? 'flex' : 'none';
   if (key === 'Elliptical') $('f-leffort').value = String(c.override || 5);
   $('l-rpe-wrap').style.display = c.override ? 'none' : 'flex';
+  $('l-rpe-wrap').classList.remove('need');
+  rpeRender();
   $('f-notes').value = '';
 }
-$('f-rpe').oninput = function () { $('l-rpe-v').textContent = this.value; };
 $('f-lload').oninput = function () { if (S.current) { S.current.load = n(this.value); save(); } };
 $('f-leffort').onchange = function () { var c = S.current; if (c) { c.override = n(this.value); c.settingText = this.selectedOptions[0].text + ' effort'; save(); } };
 
@@ -1894,7 +2081,9 @@ function renderLogSets() {
           : '<button class="mini" data-sx="del" data-i="' + i + '" aria-label="Remove set ' + (i + 1) + '"' + (one ? ' disabled' : '') + '>✕</button>') + '</div>' +
       (tm && fix === i ? '<div class="fix"><button class="chip" data-sx="split" data-i="' + i + '">Split into 2 sets</button>' +
         (i < c.det.length - 1 ? '<button class="chip" data-sx="merge" data-i="' + i + '">Merge with set ' + (i + 2) + '</button>' : '') +
-        (one ? '' : '<button class="chip" data-sx="del" data-i="' + i + '">Not a set</button>') + '</div>' : '') + '</div>';
+        (one ? '' : '<button class="chip" data-sx="del" data-i="' + i + '">Not a set</button>') + '</div>' : '') +
+      (c.override ? '' : '<div class="se">Effort (optional)<select data-se="' + i + '"><option value="">–</option>' +
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (k) { return '<option' + (s.e === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></div>') + '</div>';
   }).join('');
   $('b-l-add').style.display = tm ? 'none' : 'block';
   logNote();
@@ -1925,6 +2114,12 @@ $('l-sets').addEventListener('input', function (e) {
   if (f === 'r') s.r = v == null ? null : Math.max(0, v);
   else if (v != null) { var pool = s.w + s.x; s.w = Math.max(0, Math.min(v, pool)); s.x = pool - s.w; $('l-sets').querySelector('[data-rx="' + i + '"]').textContent = clock(s.x); }
   save(); logNote();
+});
+$('l-sets').addEventListener('change', function (e) {
+  var t = e.target, c = S.current; if (!c || !t.hasAttribute('data-se')) return;
+  var s = c.det[+t.getAttribute('data-se')]; s.e = n(t.value); if (s.e == null) delete s.e;
+  var mx = setMaxEffort(c.det); if (mx) { c.rpe = mx; c.rpeSkip = false; $('l-rpe-wrap').classList.remove('need'); }
+  save(); rpeRender();
 });
 $('l-sets').addEventListener('change', function (e) { var t = e.target, c = S.current; if (c && t.getAttribute('data-sf') === 'w') t.value = c.det[+t.getAttribute('data-i')].w; });   // no redraw here: it would swallow the next tap
 $('l-sets').addEventListener('click', function (e) {
@@ -1957,6 +2152,10 @@ function recText(rec, m) {
 function saveSet(next) {
   var c = S.current, m = c.machine, st = isStrength(m), key = lookupKey(m);
   if (c.cv && key) { var bad = cvApply(c, key); if (bad) { toast(bad, true); return; } }
+  if (!c.override && c.rpe == null && !c.rpeSkip) {
+    $('l-rpe-wrap').classList.add('need'); $('l-rpe-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast('Tap how hard it felt (1–10), or Skip.', true); return;
+  }
   var det = c.det || null, tm = st && timed(det), usual = st ? usualReps(det) : null, total = st ? detSum(det, 'r') : 0;
   // Code.gs not updated yet: send the average so lb lifted is still right
   var sendReps = usual != null && !(DATA.features && DATA.features.setDetails) ? Math.round(total / det.length * 100) / 100 : usual;
@@ -1964,7 +2163,7 @@ function saveSet(next) {
   var payload = {
     workout_id: S.workout.id, user_id: S.user_id, machine_id: m.machine_id,
     load_lb: st && c.load != null ? c.load : '', reps: sendReps != null ? sendReps : '', sets: st ? det.length : '',
-    start: c.start, end: c.end, rpe: c.override ? '' : n($('f-rpe').value), met_override: c.override || '',
+    start: c.start, end: c.end, rpe: c.override || c.rpe == null ? '' : c.rpe, met_override: c.override || '',
     body_kg: DATA.kg, notes: [c.settingText, $('f-notes').value.trim()].filter(Boolean).join(' · '),
     work_min: tm ? Math.round(detSum(det, 'w') / 60 * 100) / 100 : '',
     rest_min: tm ? Math.round(detSum(det, 'x') / 60 * 100) / 100 : '',
@@ -1987,7 +2186,8 @@ function saveSet(next) {
     S.last = { machine: m, load: c.load }; DATA.hist = null;
     // remember what was just done, so the next pick of this machine starts from it
     var rec = { machine_id: m.machine_id, d: ds(new Date()), load: payload.load_lb === '' ? null : payload.load_lb,
-                reps: usual, sets: payload.sets === '' ? null : payload.sets, note: c.settingText || '', det: clean };
+                reps: usual, sets: payload.sets === '' ? null : payload.sets, note: c.settingText || '', det: clean,
+                rpe: payload.rpe === '' ? (DATA.recent && DATA.recent.lastByMachine && (DATA.recent.lastByMachine[m.machine_id] || {}).rpe) || null : payload.rpe };
     if (DATA.recent) { DATA.recent.lastByMachine = DATA.recent.lastByMachine || {}; DATA.recent.lastByMachine[m.machine_id] = rec; }
     if (c.planIdx != null && S.workout.plan && S.workout.plan[c.planIdx]) S.workout.plan[c.planIdx].done = true;
     liveClear(c.aid); S.current = null; save();
@@ -2003,6 +2203,33 @@ $('b-save-next').onclick = function () { saveSet('next'); };
 $('b-save-finish').onclick = function () { saveSet('finish'); };
 
 /* ---------- finish / summary ---------- */
+// Activities saved without an effort (skipped) are listed on the summary with 1-10 buttons to fill them in.
+var MISS = [];
+function renderMissingRpe(sets) {
+  MISS = (sets || []).filter(function (s) { return s.set_id && s.rpe === '' && !s.met_override; });
+  var el = $('u-rpe');
+  if (!MISS.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.innerHTML = '<div style="font-weight:600">No effort yet for ' + MISS.length + ' activit' + (MISS.length === 1 ? 'y' : 'ies') + '</div>' +
+    '<p class="muted" style="margin:0;font-size:13px">Tap how hard each one felt. Calories update to match.</p>' +
+    MISS.map(function (s, i) {
+      var last = DATA.recent && DATA.recent.lastByMachine && (DATA.recent.lastByMachine[s.machine_id] || {}).rpe;
+      return '<div data-mi="' + i + '"><div class="row between" style="font-size:14px"><span>' + esc(s.machine || (machineOf(s.machine_id) || {}).name || 'Activity') + '</span><span class="acc" data-mv="' + i + '"></span></div><div class="rpe-row">' +
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (k) { return '<button data-mr="' + k + '" class="' + (last === k ? 'last' : '') + '">' + k + '</button>'; }).join('') + '</div></div>';
+    }).join('');
+  el.style.display = 'flex';
+}
+$('u-rpe').onclick = function (e) {
+  var b = e.target.closest('[data-mr]'), w = e.target.closest('[data-mi]'); if (!b || !w || b.disabled) return;
+  var i = +w.getAttribute('data-mi'), s = MISS[i], k = +b.getAttribute('data-mr');
+  w.querySelectorAll('[data-mr]').forEach(function (x) { x.classList.toggle('on', x === b); x.disabled = true; });
+  call('setEffort', { set_id: s.set_id, rpe: k }).then(function (o) {
+    w.querySelectorAll('[data-mr]').forEach(function (x) { x.disabled = false; });
+    w.querySelector('[data-mv]').textContent = k + ' · saved' + (o.kcal !== '' && o.kcal != null ? ' · ' + Math.round(o.kcal) + ' kcal' : '');
+    DATA.hist = null;
+    if (DATA.recent && DATA.recent.lastByMachine && DATA.recent.lastByMachine[s.machine_id]) DATA.recent.lastByMachine[s.machine_id].rpe = k;
+  }).catch(function (er) { w.querySelectorAll('[data-mr]').forEach(function (x) { x.disabled = false; x.classList.remove('on'); }); toast(er.message, true); });
+};
+
 function finishWorkout() {
   if (!S.workout) { show('home'); return; }
   busy(true, 'Finishing…');
@@ -2019,6 +2246,7 @@ function finishWorkout() {
       var mins = typeof s.duration_min === 'number' ? Math.floor(s.duration_min) + ':' + String(Math.round((s.duration_min % 1) * 60)).padStart(2, '0') : '';
       return '<div class="item"><span>' + esc(s.machine) + '<small>' + esc([d, mins].filter(Boolean).join(' · ')) + '</small></span><b>' + (typeof s.kcal === 'number' ? s.kcal : '–') + ' kcal</b></div>';
     }).join('') || '<div class="item"><span class="muted">No activities logged</span></div>';
+    renderMissingRpe(sets);
     S.workout = null; S.current = null; S.pickFor = null; DATA.hist = null; save();
     call('week', { user_id: S.user_id }).then(function (r) { DATA.week = r.week; renderHome(); refreshGoals(); }).catch(function () {});
     var tgt = DATA.week && DATA.week.kcalTarget;
@@ -2277,8 +2505,8 @@ function renderReports() {
   document.querySelectorAll('.rf-g').forEach(function (el) { el.style.display = t === 'stats' ? 'flex' : 'none'; });
   $('rf-period').closest('.grid2').style.gridTemplateColumns = t === 'stats' ? '' : '1fr';
   document.querySelectorAll('.rf-c').forEach(function (el) { el.style.display = t === 'stats' ? 'flex' : 'none'; });
-  document.querySelectorAll('.rf-x').forEach(function (el) { el.style.display = t === 'goals' ? 'none' : (el.tagName === 'LABEL' ? 'flex' : 'grid'); });
-  $('r-body').innerHTML = t === 'live' ? renderLiveReport() : t === 'stats' ? renderStatsReport() : t === 'detail' ? renderDetailReport() : t === 'machines' ? renderMachineReport() : renderGoalsReport();
+  document.querySelectorAll('.rf-x').forEach(function (el) { el.style.display = t === 'goals' || t === 'food' ? 'none' : (el.tagName === 'LABEL' ? 'flex' : 'grid'); });
+  $('r-body').innerHTML = t === 'live' ? renderLiveReport() : t === 'stats' ? renderStatsReport() : t === 'detail' ? renderDetailReport() : t === 'machines' ? renderMachineReport() : t === 'food' ? renderFoodReport() : renderGoalsReport();
 }
 
 /* --- Workout (live) --- */
@@ -2569,15 +2797,67 @@ function renderGoalsReport() {
   return h;
 }
 
+/* --- Food: calories in vs active calories out, per day --- */
+function foodDays(a, b) {
+  var food = (DATA.hist && DATA.hist.food) || DATA.food || [], sets = (DATA.hist && DATA.hist.sets) || [], out = [];
+  for (var d = a; d <= b; d = addD(d, 1)) {
+    var f = food.filter(function (r) { return r.d === d; }), s = sumUp(sets.filter(function (x) { return x.d === d; }));
+    var t = foodSum(f);
+    out.push({ d: d, n: f.length, kcal: t.kcal, p: t.p, act: s.kcal });
+  }
+  return out;
+}
+function renderFoodReport() {
+  var r = periodRange(), t = ds(new Date()), a = r.a, b = r.b > t ? t : r.b;
+  if (nDays(a, b) > 120) a = addD(b, -119);   // charts stay readable: at most 120 days
+  var days = foodDays(a, b), logged = days.filter(function (x) { return x.n; });
+  var kt = foodGoal('Food kcal per day'), pt = foodGoal('Protein per day');
+  if (!DATA.food && !(DATA.hist && DATA.hist.food)) { R.text = 'No food log yet.'; return '<p class="muted">Update Code.gs to the new version to use the food log.</p>'; }
+  if (!logged.length) { R.text = 'No food logged ' + shortDate(a) + ' – ' + shortDate(b) + '.'; return '<p class="muted">No food logged in this period. Add food from the home screen, or paste lines from Claude.</p>'; }
+  var avg = function (k) { return logged.reduce(function (s, x) { return s + x[k]; }, 0) / logged.length; };
+  var aK = avg('kcal'), aP = avg('p'), aA = avg('act'), onT = kt ? logged.filter(function (x) { return x.kcal <= kt; }).length : null;
+  var h = '<p class="muted">' + shortDate(a) + ' – ' + shortDate(b) + ' · ' + logged.length + ' of ' + days.length + ' days logged. Averages are over logged days.</p>';
+  h += '<div class="kpis">' + kpi('Food kcal / day', fmtNum(Math.round(aK)), kt ? 'target ' + fmtNum(kt) : '') + kpi('Protein / day', Math.round(aP) + ' g', pt ? 'target ' + pt + ' g' : '') +
+       kpi('Active kcal / day', fmtNum(Math.round(aA)), 'from workouts') + kpi('Food − active', fmtNum(Math.round(aK - aA)), 'per day') +
+       (kt ? kpi('Days on target', onT + ' of ' + logged.length) : '') + kpi('Items logged', logged.reduce(function (s, x) { return s + x.n; }, 0)) + '</div>';
+  var lab = days.map(function (x) { return pd(x.d).toLocaleDateString([], { month: 'numeric', day: 'numeric' }); });
+  h += '<div class="card"><h3 style="margin:0 0 4px;font-size:16px">Calories eaten vs burned in workouts</h3>' +
+       barChart('ch-food', lab, days.map(function (x) { return Math.round(x.kcal); }), days.map(function (x) { return Math.round(x.act); }),
+         days.map(function (x) { return shortDate(x.d) + ': food ' + Math.round(x.kcal) + ' kcal, ' + Math.round(x.p) + ' g protein, active ' + Math.round(x.act) + ' kcal'; })).replace('>This period<', '>Food<').replace('>Previous period<', '>Active (workouts)<') +
+       (kt ? '<p class="muted" style="font-size:12px;margin:4px 0 0">Daily target ' + fmtNum(kt) + ' kcal.</p>' : '') + '</div>';
+  var w = ((DATA.hist && DATA.hist.weights) || []).filter(function (x) { return x.d >= a && x.d <= b; });
+  var tg = (DATA.goals || []).find(function (g) { return g.goal_type === 'Target body weight' && g.status === 'Active'; });
+  if (w.length) h += '<div class="card"><h3 style="margin:0 0 4px;font-size:16px">Body weight (lb)</h3>' + lineChart('ch-fw', w.map(function (x) { return { x: x.d, y: x.lb, tip: shortDate(x.d) + ': ' + x.lb + ' lb' }; }), 'lb', tg ? Number(tg.target_value) : null) + '</div>';
+  h += '<div class="list">' + days.slice().reverse().map(function (x) {
+    return '<button class="item fd-row" data-fday="' + x.d + '"><span class="grow">' + esc(shortDate(x.d)) + '<small>' + (x.n ? x.n + ' items · ' + Math.round(x.p) + ' g protein' : 'nothing logged') + (x.act ? ' · active ' + Math.round(x.act) + ' kcal' : '') + '</small></span><b' + (kt && x.kcal > kt ? ' style="color:var(--err)"' : '') + '>' + (x.n ? fmtNum(Math.round(x.kcal)) + ' kcal' : '–') + '</b></button>';
+  }).join('') + '</div>';
+  R.text = 'RepLog food report, ' + shortDate(a) + ' – ' + shortDate(b) + ' (' + logged.length + ' of ' + days.length + ' days logged)\n' +
+    'Averages per logged day: food ' + Math.round(aK) + ' kcal' + (kt ? ' (target ' + kt + ')' : '') + ', protein ' + Math.round(aP) + ' g' + (pt ? ' (target ' + pt + ')' : '') + ', active ' + Math.round(aA) + ' kcal, food minus active ' + Math.round(aK - aA) + ' kcal' +
+    (kt ? '\nDays at or under the kcal target: ' + onT + ' of ' + logged.length : '') + '\n' +
+    days.map(function (x) { return '- ' + x.d + ': ' + (x.n ? Math.round(x.kcal) + ' kcal, ' + Math.round(x.p) + ' g protein' : 'no food logged') + ', active ' + Math.round(x.act) + ' kcal'; }).join('\n') +
+    (w.length ? '\nWeigh-ins: ' + w.map(function (x) { return x.d + ' ' + x.lb + ' lb'; }).join('; ') : '');
+  return h;
+}
+$('r-body').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-fday]'); if (!b) return;
+  DATA.food = DATA.food || (DATA.hist && DATA.hist.food) || []; openFood(b.getAttribute('data-fday'));
+});
+// Last 7 days of food for the background of any copied report.
+function foodBackground() {
+  var t = ds(new Date()), days = foodDays(addD(t, -6), t).filter(function (x) { return x.n; });
+  if (!days.length) return '';
+  return 'Food, last 7 days (logged days only):\n' + days.map(function (x) { return '- ' + x.d + ': ' + Math.round(x.kcal) + ' kcal, ' + Math.round(x.p) + ' g protein, active ' + Math.round(x.act) + ' kcal'; }).join('\n');
+}
+
 /* --- Ask Claude: copy a plain-text summary of what's on screen, then open Claude --- */
 // Print / PDF: header with who, what and when; open every collapsed session so all activities print.
 $('b-print').onclick = function () {
-  var tabName = { live: 'Workout', stats: 'Stats', detail: 'Detail', machines: 'Machines', goals: 'Goals' }[R.tab] || 'Report';
+  var tabName = { live: 'Workout', stats: 'Stats', detail: 'Detail', machines: 'Machines', goals: 'Goals', food: 'Food' }[R.tab] || 'Report';
   var who = (DATA.user && DATA.user.full_name) || S.name || '';
   var scope = '';
   if (R.tab !== 'live' && R.tab !== 'goals') {
     var r = periodRange();
-    scope = PERIOD_NAMES[$('rf-period').value] + ': ' + shortDate(r.a) + ' – ' + shortDate(r.b) + filterText();
+    scope = PERIOD_NAMES[$('rf-period').value] + ': ' + shortDate(r.a) + ' – ' + shortDate(r.b) + (R.tab === 'food' ? '' : filterText());
     if (R.tab === 'detail') scope += ' · by ' + (BG[R.bg || 'session'] || '').toLowerCase();
   }
   $('r-print-head').innerHTML = '<h2>RepLog · ' + esc(tabName) + ' report</h2>' + (who ? '<p><b>' + esc(who) + '</b></p>' : '') +
@@ -2604,6 +2884,7 @@ function reportText() {
     out.push('Last 4 weeks:\n' + wk.join('\n'));
     var cmp = lastVsThis(all); if (cmp) out.push(cmp);
   }
+  if (R.tab !== 'food') out.push(foodBackground());
   if (share && R.tab !== 'goals') {
     var gs = (DATA.goals || []).filter(function (g) { return g.status === 'Active'; }), w = (DATA.hist && DATA.hist.weights) || [], g = [];
     if (w.length) g.push('- Body weight: ' + w[w.length - 1].lb + ' lb on ' + w[w.length - 1].d + (w.length > 1 ? ' (first weigh-in ' + w[0].lb + ' lb on ' + w[0].d + ')' : ''));
@@ -2617,7 +2898,7 @@ function lastVsThis(all) {
   var list;
   if (R.tab === 'live') {
     var wid = (S.workout && S.workout.id) || (all[all.length - 1] || {}).w; list = all.filter(function (s) { return s.w === wid; });
-  } else if (R.tab === 'goals') return '';
+  } else if (R.tab === 'goals' || R.tab === 'food') return '';
   else { var r = periodRange(); list = filterSets(r.a, r.b); if (R.tab === 'machines' && R.sel) list = list.filter(function (s) { return s.m === R.sel; }); }
   var ids = []; list.slice().sort(function (a, b) { return (a.t || a.d) < (b.t || b.d) ? -1 : 1; }).forEach(function (s) { if (ids.indexOf(s.m) < 0) ids.push(s.m); });
   var day = function (id, d) {
@@ -2648,6 +2929,174 @@ $('b-ask-claude').onclick = function () {
   copyReport('Report copied. In Claude, tap the message box → Paste, then send.');
   window.open('https://claude.ai/new', '_blank');   // must happen straight from the tap, or the phone blocks the new window
 };
+
+/* ---------- food log ---------- */
+// DATA.food: this user's food rows {id, d, time, meal, food, amount, kcal, p, how, notes}, newest day first.
+// Targets come from the daily goals "Food kcal per day" and "Protein per day".
+var FD = { day: null, edit: null, rows: [] };
+function foodGoal(type) { var g = (DATA.goals || []).find(function (x) { return x.goal_type === type && x.status === 'Active'; }); return g ? Number(g.target_value) : null; }
+function foodOn(d) { return (DATA.food || []).filter(function (r) { return r.d === d; }).sort(function (a, b) { return foodMin(a.time) - foodMin(b.time); }); }
+function foodMin(t) { var m = String(t || '').match(/^(\d{1,2}):(\d{2}) (AM|PM)$/); return m ? (+m[1] % 12 + (m[3] === 'PM' ? 12 : 0)) * 60 + +m[2] : 1440; }
+function foodSum(list) { return { kcal: list.reduce(function (t, r) { return t + (r.kcal || 0); }, 0), p: list.reduce(function (t, r) { return t + (r.p || 0); }, 0) }; }
+function dayLabel(d) {
+  var t = ds(new Date());
+  if (d === t) return 'Today'; if (d === addD(t, -1)) return 'Yesterday';
+  return pd(d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+}
+function renderFoodHome() {
+  var t = ds(new Date()), s = foodSum(foodOn(t)), kt = foodGoal('Food kcal per day'), pt = foodGoal('Protein per day');
+  $('hf-kcal').textContent = Math.round(s.kcal).toLocaleString();
+  $('hf-p').textContent = Math.round(s.p) + (pt ? ' / ' + pt : '') + ' g';
+  $('hf-left').textContent = kt ? Math.round(kt - s.kcal).toLocaleString() : '–';
+  $('hf-note').textContent = !DATA.food ? 'Update Code.gs to use the food log.' : (kt ? 'Target ' + kt.toLocaleString() + ' kcal' + (pt ? ' · ' + pt + ' g protein' : '') : 'Set a daily target: Goals › Food kcal per day.');
+}
+function foodBar(label, v, t, unit) {
+  if (!t) return '';
+  var f = Math.min(1, v / t);
+  return '<div class="row between" style="font-size:13px"><span>' + label + '</span><span class="muted">' + Math.round(v).toLocaleString() + ' of ' + t.toLocaleString() + ' ' + unit + '</span></div>' +
+    '<div class="fbar' + (unit === 'kcal' && v > t ? ' over' : '') + '"><div style="width:' + Math.round(f * 100) + '%"></div></div>';
+}
+function renderFood() {
+  var d = FD.day || ds(new Date()), list = foodOn(d), s = foodSum(list), kt = foodGoal('Food kcal per day'), pt = foodGoal('Protein per day');
+  var act = ((DATA.hist && DATA.hist.sets) || []).filter(function (x) { return x.d === d; }).reduce(function (t, x) { return t + (x.kcal || 0); }, 0);
+  if (d === ds(new Date()) && DATA.todayKcal != null) act = Math.max(act, DATA.todayKcal);
+  $('fd-day').textContent = dayLabel(d);
+  $('fd-sub').textContent = list.length + ' item' + (list.length === 1 ? '' : 's') + (kt ? ' · ' + (kt - s.kcal >= 0 ? Math.round(kt - s.kcal).toLocaleString() + ' kcal left' : Math.round(s.kcal - kt).toLocaleString() + ' kcal over') : '');
+  $('fd-kcal').textContent = Math.round(s.kcal).toLocaleString();
+  $('fd-p').textContent = Math.round(s.p) + ' g';
+  $('fd-act').textContent = act ? Math.round(act).toLocaleString() : '–';
+  $('fd-bars').innerHTML = foodBar('Calories', s.kcal, kt, 'kcal') + foodBar('Protein', s.p, pt, 'g') +
+    (kt || pt ? '' : '<p class="muted" style="font-size:13px">No daily targets yet. <button class="link" id="b-fd-target" style="display:inline;width:auto;padding:0">Set them in Goals</button></p>');
+  $('b-fd-next').disabled = d >= ds(new Date());
+  $('fd-list').innerHTML = list.map(function (r) {
+    return '<button class="item fd-row" data-fid="' + esc(r.id) + '"><span class="t">' + esc(r.time || '') + '<br>' + esc(r.meal || '') + '</span><span class="grow">' + esc(r.food) +
+      '<small>' + esc([r.amount, r.how].filter(Boolean).join(' · ')) + '</small></span><span class="k">' + (r.kcal != null ? Math.round(r.kcal) : '–') + '<small class="muted">' + (r.p != null ? Math.round(r.p * 10) / 10 + ' g' : '') + '</small></span></button>';
+  }).join('') || '<div class="item"><span class="muted">Nothing logged ' + (d === ds(new Date()) ? 'today' : 'this day') + '.</span></div>';
+}
+function openFood(day) {
+  FD.day = day || FD.day || ds(new Date());
+  renderFood(); show('food');
+  call('food', { days: 60 }).then(function (o) { DATA.food = o.food; renderFood(); renderFoodHome(); }).catch(function (e) { toast(e.message, true); });
+}
+$('b-food-home').onclick = function () { openFood(ds(new Date())); };
+$('b-fd-refresh').onclick = function () { openFood(FD.day); };
+$('b-fd-prev').onclick = function () { FD.day = addD(FD.day, -1); renderFood(); };
+$('b-fd-next').onclick = function () { if (FD.day < ds(new Date())) { FD.day = addD(FD.day, 1); renderFood(); } };
+$('fd-bars').onclick = function (e) {
+  if (!e.target.closest('#b-fd-target')) return;
+  goalsFrom = 'home'; openGoalForm(null); $('gf-type').value = 'Food kcal per day'; syncGoalForm();
+};
+$('fd-list').onclick = function (e) {
+  var b = e.target.closest('[data-fid]'); if (!b) return;
+  var r = (DATA.food || []).find(function (x) { return x.id === b.getAttribute('data-fid'); }); if (r) openFoodEdit(r);
+};
+// add / edit one entry
+function to24(t) { var m = String(t || '').match(/^(\d{1,2}):(\d{2}) (AM|PM)$/); return m ? pad2(+m[1] % 12 + (m[3] === 'PM' ? 12 : 0)) + ':' + m[2] : ''; }
+function guessMeal(h) { return h < 10.5 ? 'Breakfast' : h < 15 ? 'Lunch' : h < 17 ? 'Snack' : 'Dinner'; }
+function openFoodEdit(r) {
+  FD.edit = r || null;
+  var now = new Date();
+  $('fe-title').textContent = r ? 'Edit food' : 'Add food';
+  $('fe-date').value = r ? r.d : (FD.day || ds(now));
+  $('fe-time').value = r ? to24(r.time) : pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+  $('fe-meal').value = r ? r.meal : guessMeal(now.getHours() + now.getMinutes() / 60);
+  if (r && !Array.prototype.some.call($('fe-meal').options, function (o) { return o.text === r.meal; })) $('fe-meal').value = 'Snack';
+  $('fe-food').value = r ? r.food : ''; $('fe-amount').value = r ? r.amount : '';
+  $('fe-kcal').value = r && r.kcal != null ? r.kcal : ''; $('fe-p').value = r && r.p != null ? r.p : '';
+  $('fe-how').value = r && r.how ? r.how : 'Typed';
+  if (r && r.how && !Array.prototype.some.call($('fe-how').options, function (o) { return o.text === r.how; })) { var o = document.createElement('option'); o.text = r.how; $('fe-how').add(o); $('fe-how').value = r.how; }
+  $('fe-notes').value = r ? r.notes : '';
+  $('b-fe-del').style.display = r ? 'block' : 'none';
+  show('fedit'); if (!r) $('fe-food').focus();
+}
+$('b-fd-add').onclick = function () { openFoodEdit(null); };
+$('b-fe-back').onclick = function () { renderFood(); show('food'); };
+$('b-fe-save').onclick = function () {
+  var p = { id: FD.edit ? FD.edit.id : '', d: $('fe-date').value, time: $('fe-time').value, meal: $('fe-meal').value, food: $('fe-food').value.trim(),
+            amount: $('fe-amount').value.trim(), kcal: $('fe-kcal').value, p: $('fe-p').value, how: $('fe-how').value, notes: $('fe-notes').value.trim() };
+  if (!p.food) { toast('Enter what you ate or drank.', true); return; }
+  if (p.kcal === '') { toast('Enter the calories.', true); return; }
+  busy(true);
+  call('saveFood', p).then(function (o) {
+    busy(false); DATA.food = mergeFood(o.food); FD.day = p.d; renderFood(); renderFoodHome(); refreshGoals(); show('food'); toast(FD.edit ? 'Entry updated' : 'Added');
+  }).catch(function (e) { busy(false); toast(e.message, true); });
+};
+$('b-fe-del').onclick = function () {
+  var r = FD.edit; if (!r) return;
+  ask('Delete this entry?', r.food + ' (' + (r.kcal || 0) + ' kcal) is removed from your food log.', 'Delete', function () {
+    busy(true);
+    call('deleteFood', { id: r.id }).then(function (o) {
+      busy(false); DATA.food = (DATA.food || []).filter(function (x) { return x.id !== r.id; }); renderFood(); renderFoodHome(); refreshGoals(); show('food'); toast('Entry deleted');
+    }).catch(function (e) { busy(false); toast(e.message, true); });
+  });
+};
+// The script answers with the last 14 days; keep older rows already on the phone.
+function mergeFood(recent) {
+  var from = recent.reduce(function (m, r) { return r.d < m ? r.d : m; }, ds(new Date()));
+  var cut = addD(ds(new Date()), -13); if (from > cut) from = cut;
+  return recent.concat((DATA.food || []).filter(function (r) { return r.d < from; }));
+}
+// Paste from Claude: one food per line, fields split by | or tabs:
+// [FOOD |] date | time | meal | food | amount | kcal | protein | how | notes
+function parseFoodLines(text) {
+  var out = [], bad = [];
+  String(text || '').split(/\r?\n/).forEach(function (line, i) {
+    var l = line.trim(); if (!l) return;
+    var f = l.indexOf('|') >= 0 ? l.split('|') : l.split('\t');
+    f = f.map(function (x) { return x.trim(); });
+    if (/^food$/i.test(f[0])) f.shift();
+    if (f.length < 6) { if (!/^date\b/i.test(f[0])) bad.push('Line ' + (i + 1) + ': not enough fields'); return; }
+    var kcal = parseFloat(String(f[5]).replace(/[^\d.]/g, ''));
+    if (isNaN(kcal)) { if (!/^date\b/i.test(f[0])) bad.push('Line ' + (i + 1) + ': no calories'); return; }   // header rows are skipped quietly
+    var d = normDate(f[0]); if (!d) { bad.push('Line ' + (i + 1) + ': date "' + f[0] + '" not understood'); return; }
+    var pr = parseFloat(String(f[6] || '').replace(/[^\d.]/g, ''));
+    out.push({ d: d, time: f[1] || '', meal: f[2] || 'Snack', food: f[3] || '', amount: f[4] || '', kcal: kcal, p: isNaN(pr) ? '' : pr, how: f[7] || 'Claude estimate', notes: f[8] || '' });
+  });
+  return { rows: out, bad: bad };
+}
+function normDate(s) {
+  s = String(s || '').trim(); var m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return m[1] + '-' + pad2(+m[2]) + '-' + pad2(+m[3]);
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/))) return (+m[3] < 100 ? 2000 + +m[3] : +m[3]) + '-' + pad2(+m[1]) + '-' + pad2(+m[2]);
+  if (/^today$/i.test(s)) return ds(new Date());
+  var t = new Date(s + (/\d{4}/.test(s) ? '' : ' ' + new Date().getFullYear()));
+  return isNaN(t) ? null : ds(t);
+}
+var FP = { rows: [] };
+$('b-fd-paste').onclick = function () { $('fp-text').value = ''; $('fp-preview').style.display = 'none'; $('b-fp-add').style.display = 'none'; show('fpaste'); };
+$('b-fp-back').onclick = function () { renderFood(); show('food'); };
+$('b-fp-check').onclick = function () {
+  var r = parseFoodLines($('fp-text').value); FP.rows = r.rows;
+  if (!r.rows.length && !r.bad.length) { toast('Paste the lines from Claude first.', true); return; }
+  $('fp-list').innerHTML = r.rows.map(function (x) {
+    return '<div class="item fd-row"><span class="t">' + esc(shortDate(x.d)) + '<br>' + esc(x.time) + '</span><span class="grow">' + esc(x.food) + '<small>' + esc([x.meal, x.amount].filter(Boolean).join(' · ')) + '</small></span><span class="k">' + Math.round(x.kcal) + '<small class="muted">' + (x.p !== '' ? x.p + ' g' : '') + '</small></span></div>';
+  }).join('') + r.bad.map(function (b) { return '<div class="item"><span class="muted" style="color:var(--err)">' + esc(b) + '</span></div>'; }).join('');
+  $('fp-preview').style.display = 'block';
+  $('b-fp-add').style.display = r.rows.length ? 'block' : 'none';
+  $('b-fp-add').textContent = 'Add ' + r.rows.length + ' item' + (r.rows.length === 1 ? '' : 's');
+};
+$('b-fp-add').onclick = function () {
+  if (!FP.rows.length) return;
+  busy(true, 'Adding…');
+  call('importFood', { rows: FP.rows }).then(function (o) {
+    busy(false); DATA.food = mergeFood(o.food); FD.day = FP.rows[FP.rows.length - 1].d;
+    renderFoodHome(); refreshGoals(); openFood(FD.day);
+    toast(o.added + ' added' + (o.skipped ? ', ' + o.skipped + ' already there' : '') + (o.errors && o.errors.length ? ', ' + o.errors.length + ' with problems' : ''), !!(o.errors && o.errors.length));
+  }).catch(function (e) { busy(false); toast(e.message, true); });
+};
+// Claude food key (Settings)
+$('b-to-ckey').onclick = function () { show('ckey'); };
+$('b-ckey').onclick = function () {
+  var go = function () {
+    busy(true, 'Making key…');
+    call('claudeKey', {}).then(function (o) {
+      busy(false); $('ck-key').value = o.key; $('ck-box').style.display = 'block'; $('b-ckey').textContent = 'Make a new key';
+      $('ck-note').textContent = 'Copy this key and paste it to Claude in your Fitness project now. It is shown only once.';
+    }).catch(function (e) { busy(false); toast(e.message, true); });
+  };
+  if ($('ck-key').value) ask('Make a new key?', 'The key Claude has now will stop working until you give it the new one.', 'Make new key', go); else go();
+};
+$('b-copy-ckey').onclick = function () { copyText('ck-key', 'Key'); };
 
 /* ---------- navigation ---------- */
 document.addEventListener('click', function (e) {
