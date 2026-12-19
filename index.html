@@ -525,7 +525,7 @@ var INSTRUCTIONS = {
     <button class="item" id="b-to-watch"><span class="grow">Apple Watch<small>Set, Pause and End from your watch</small></span><span class="muted">›</span></button>
   </div>
   <button class="danger" id="b-logout">Log out</button>
-  <p class="muted" style="text-align:center">RepLog version 2026-12-19a</p>
+  <p class="muted" style="text-align:center">RepLog version 2026-12-19b</p>
 </section>
 <section id="s-watch">
   <div class="row"><button class="icon" data-go="settings" aria-label="Back">‹</button><h1>Apple Watch</h1></div>
@@ -563,7 +563,7 @@ var INSTRUCTIONS = {
 </section>
 <!-- FOOD -->
 <section id="s-food">
-  <div class="row between"><div class="row"><button class="icon" data-go="home" aria-label="Back">‹</button><h1>Food</h1></div><button class="chip" id="b-fd-refresh" style="margin:0">↻</button></div>
+  <div class="row between"><div class="row"><button class="icon" id="b-fd-back" aria-label="Back">‹</button><h1>Food</h1></div><button class="chip" id="b-fd-refresh" style="margin:0">↻</button></div>
   <div class="row between">
     <button class="icon" id="b-fd-prev" aria-label="Day before">‹</button>
     <div style="text-align:center;flex:1"><b id="fd-day"></b><div class="muted" id="fd-sub" style="font-size:13px"></div></div>
@@ -2873,7 +2873,9 @@ function renderFoodReport() {
 }
 $('r-body').addEventListener('click', function (e) {
   var b = e.target.closest('[data-fday]'); if (!b) return;
-  DATA.food = DATA.food || (DATA.hist && DATA.hist.food) || []; openFood(b.getAttribute('data-fday'));
+  DATA.food = DATA.food || (DATA.hist && DATA.hist.food) || [];
+  FD.from = 'reports'; FD.ry = window.scrollY;          // ‹ on the Food screen comes back here
+  openFood(b.getAttribute('data-fday'));
 });
 // Last 7 days of food for the background of any copied report.
 function foodBackground() {
@@ -3042,7 +3044,11 @@ function openFood(day) {
   renderFood(); show('food');
   call('food', { days: 60 }).then(function (o) { DATA.food = o.food; if (o.burn) DATA.burn = o.burn; renderFood(); renderFoodHome(); }).catch(function (e) { toast(e.message, true); });
 }
-$('b-food-home').onclick = function () { openFood(ds(new Date())); };
+$('b-food-home').onclick = function () { FD.from = 'home'; openFood(ds(new Date())); };
+$('b-fd-back').onclick = function () {
+  if (FD.from === 'reports') { FD.from = 'home'; renderReports(); show('reports'); var y = FD.ry || 0; setTimeout(function () { window.scrollTo(0, y); }, 0); }
+  else { renderHome(); show('home'); }
+};
 $('b-fd-refresh').onclick = function () { openFood(FD.day); };
 $('b-fd-prev').onclick = function () { FD.day = addD(FD.day, -1); renderFood(); };
 $('b-fd-next').onclick = function () { if (FD.day < ds(new Date())) { FD.day = addD(FD.day, 1); renderFood(); } };
