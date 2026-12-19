@@ -260,6 +260,12 @@ var INSTRUCTIONS = {
   .srow .rx b { display: block; color: var(--text); font-size: 15px; line-height: 44px; margin-top: 3px; font-variant-numeric: tabular-nums; }
   .srow .fix { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .chip.on { border-color: var(--acc); color: var(--text); }
+  .mtab { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .mtab th, .mtab td { padding: 5px 3px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .mtab th { color: var(--soft); font-weight: 500; }
+  .mtab th:first-child, .mtab td:first-child { text-align: left; }
+  .mtab tr.on td { color: var(--acc); font-weight: 600; }
+  .mtab td.t { font-weight: 600; }
   .rpe-wrap { display: flex; flex-direction: column; gap: 8px; }
   .rpe-row { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
   .rpe-row button { height: 40px; padding: 0; font-size: 15px; font-weight: 600; border-radius: 8px; background: transparent; color: var(--soft); border: 1px solid var(--line); position: relative; }
@@ -519,7 +525,7 @@ var INSTRUCTIONS = {
     <button class="item" id="b-to-watch"><span class="grow">Apple Watch<small>Set, Pause and End from your watch</small></span><span class="muted">›</span></button>
   </div>
   <button class="danger" id="b-logout">Log out</button>
-  <p class="muted" style="text-align:center">RepLog version 2026-12-18a</p>
+  <p class="muted" style="text-align:center">RepLog version 2026-12-19a</p>
 </section>
 <section id="s-watch">
   <div class="row"><button class="icon" data-go="settings" aria-label="Back">‹</button><h1>Apple Watch</h1></div>
@@ -576,7 +582,28 @@ var INSTRUCTIONS = {
     <button class="primary" id="b-fd-add">+ Add food</button>
     <button class="ghost" id="b-fd-paste">📋 Paste from Claude</button>
   </div>
-  <p class="muted">Tip: send a photo or a description of your meal to Claude. Claude estimates it and adds it here for you (Settings › Claude food key), or gives you lines to paste.</p>
+  <details class="card" id="fd-sumbox"><summary style="font-weight:600">Daily summary by meal</summary><div id="fd-sum" style="margin-top:8px"></div></details>
+  <button class="ghost" id="b-fd-prompt">📝 Copy Claude prompt</button>
+  <p class="muted">Tip: send a photo or a description of your meal to Claude. Claude estimates it and adds it here for you (Settings › Claude food key), or gives you lines to paste. No Claude food key? Copy the Claude prompt, paste it at the start of a Claude chat, then send your food there and paste Claude's lines back here.</p>
+  <textarea id="cp-prompt" readonly style="position:absolute;left:-9999px;height:1px;width:1px" aria-hidden="true">You are my food logging helper. Each time I send a photo of food or drink, or describe what I ate, estimate it and reply in this exact format so I can paste it into my RepLog app.
+
+For each food or drink, write ONE line:
+FOOD | yyyy-mm-dd | h:mm AM | Meal | Food | Amount | kcal | Protein g | How estimated | Notes
+
+Rules:
+- Date: today&#x27;s date unless I give another. If you don&#x27;t know today&#x27;s date, ask me once.
+- Time: the time I give, otherwise the photo&#x27;s time if you can see it, otherwise ask. Use h:mm AM or PM, e.g. 7:30 AM.
+- Meal: exactly one of Breakfast, Lunch, Dinner, Snack, Drink.
+- Food: a short name. Amount: e.g. &quot;1 cup&quot;, &quot;2 slices&quot;, &quot;~150 g&quot;.
+- kcal: a whole number. Protein: grams, one decimal at most. Numbers only, no units.
+- How estimated: &quot;Label&quot; if I show a nutrition label, &quot;Photo estimate&quot; for a photo, &quot;Guess&quot; for a description.
+- Notes: optional, short. Never use the | character inside a field.
+- Split a plate into separate lines when the parts are clearly different (e.g. rice, curry, yogurt). A mixed salad can be one line.
+- Assume level teaspoons and tablespoons unless I say heaped.
+
+Put all the FOOD lines together in one code block with nothing else in it, so I can copy them in one go. Under the block, in one or two short lines, say what you assumed (portion sizes, dressing, oil) and ask about anything that would change the calories by more than about 50 kcal. If I correct something, give the corrected lines again in a new block.
+
+If I tell you my daily calorie and protein targets, keep a running total for the day after each meal.</textarea>
 </section>
 <section id="s-fedit">
   <div class="row"><button class="icon" id="b-fe-back" aria-label="Back">‹</button><h1 id="fe-title">Add food</h1></div>
@@ -603,6 +630,7 @@ var INSTRUCTIONS = {
   <button class="secondary" id="b-fp-check">Check</button>
   <div class="card" id="fp-preview" style="display:none;padding:0"><div class="list" id="fp-list"></div></div>
   <button class="primary" id="b-fp-add" style="display:none">Add</button>
+  <button class="link" id="b-fp-prompt">Need the Claude prompt? Copy it</button>
 </section>
 <section id="s-ckey">
   <div class="row"><button class="icon" data-go="settings" aria-label="Back">‹</button><h1>Claude food key</h1></div>
@@ -922,6 +950,7 @@ function boot() {
     DATA.templates = o.templates || [];
     DATA.features = o.features || null;
     DATA.food = o.food || null;      // null = Code.gs not yet updated
+    DATA.burn = o.burn || {};        // workout kcal per day (2026-12-19a)
     if (o.user) S.name = o.user.full_name;
     save(); renderHome();
     if (S.current && S.current.start && !S.current.end) { renderActive(); show('active'); }
@@ -2183,6 +2212,7 @@ function saveSet(next) {
   }).then(function (o) {
     busy(false);
     S.workout.count = (S.workout.count || 0) + 1;
+    if (typeof o.kcal === 'number') { var bd = ds(new Date()); DATA.burn = DATA.burn || {}; DATA.burn[bd] = (DATA.burn[bd] || 0) + o.kcal; }
     S.last = { machine: m, load: c.load }; DATA.hist = null;
     // remember what was just done, so the next pick of this machine starts from it
     var rec = { machine_id: m.machine_id, d: ds(new Date()), load: payload.load_lb === '' ? null : payload.load_lb,
@@ -2803,7 +2833,7 @@ function foodDays(a, b) {
   for (var d = a; d <= b; d = addD(d, 1)) {
     var f = food.filter(function (r) { return r.d === d; }), s = sumUp(sets.filter(function (x) { return x.d === d; }));
     var t = foodSum(f);
-    out.push({ d: d, n: f.length, kcal: t.kcal, p: t.p, act: s.kcal });
+    out.push({ d: d, n: f.length, kcal: t.kcal, p: t.p, act: Math.max(s.kcal, (DATA.burn && DATA.burn[d]) || 0) });
   }
   return out;
 }
@@ -2828,13 +2858,16 @@ function renderFoodReport() {
   var w = ((DATA.hist && DATA.hist.weights) || []).filter(function (x) { return x.d >= a && x.d <= b; });
   var tg = (DATA.goals || []).find(function (g) { return g.goal_type === 'Target body weight' && g.status === 'Active'; });
   if (w.length) h += '<div class="card"><h3 style="margin:0 0 4px;font-size:16px">Body weight (lb)</h3>' + lineChart('ch-fw', w.map(function (x) { return { x: x.d, y: x.lb, tip: shortDate(x.d) + ': ' + x.lb + ' lb' }; }), 'lb', tg ? Number(tg.target_value) : null) + '</div>';
+  var mr = mealRows(days.map(function (x) { return x.d; }).reverse(), (DATA.hist && DATA.hist.food) || DATA.food || []);
+  h += '<div class="card"><h3 style="margin:0 0 6px;font-size:16px">By meal (kcal)</h3>' + mealTable(mr.filter(function (r) { return r.n || r.act; }), null) + '</div>';
+  var mby = {}; mr.forEach(function (r) { mby[r.d] = r; });
   h += '<div class="list">' + days.slice().reverse().map(function (x) {
     return '<button class="item fd-row" data-fday="' + x.d + '"><span class="grow">' + esc(shortDate(x.d)) + '<small>' + (x.n ? x.n + ' items · ' + Math.round(x.p) + ' g protein' : 'nothing logged') + (x.act ? ' · active ' + Math.round(x.act) + ' kcal' : '') + '</small></span><b' + (kt && x.kcal > kt ? ' style="color:var(--err)"' : '') + '>' + (x.n ? fmtNum(Math.round(x.kcal)) + ' kcal' : '–') + '</b></button>';
   }).join('') + '</div>';
   R.text = 'RepLog food report, ' + shortDate(a) + ' – ' + shortDate(b) + ' (' + logged.length + ' of ' + days.length + ' days logged)\n' +
     'Averages per logged day: food ' + Math.round(aK) + ' kcal' + (kt ? ' (target ' + kt + ')' : '') + ', protein ' + Math.round(aP) + ' g' + (pt ? ' (target ' + pt + ')' : '') + ', active ' + Math.round(aA) + ' kcal, food minus active ' + Math.round(aK - aA) + ' kcal' +
     (kt ? '\nDays at or under the kcal target: ' + onT + ' of ' + logged.length : '') + '\n' +
-    days.map(function (x) { return '- ' + x.d + ': ' + (x.n ? Math.round(x.kcal) + ' kcal, ' + Math.round(x.p) + ' g protein' : 'no food logged') + ', active ' + Math.round(x.act) + ' kcal'; }).join('\n') +
+    days.map(function (x) { var r = mby[x.d]; return '- ' + x.d + ': ' + (x.n ? Math.round(x.kcal) + ' kcal (' + MEALS.filter(function (m) { return r && r.by[m]; }).map(function (m) { return m + ' ' + Math.round(r.by[m]); }).join(', ') + '), ' + Math.round(x.p) + ' g protein' : 'no food logged') + ', active ' + Math.round(x.act) + ' kcal'; }).join('\n') +
     (w.length ? '\nWeigh-ins: ' + w.map(function (x) { return x.d + ' ' + x.lb + ' lb'; }).join('; ') : '');
   return h;
 }
@@ -2943,6 +2976,37 @@ function dayLabel(d) {
   if (d === t) return 'Today'; if (d === addD(t, -1)) return 'Yesterday';
   return pd(d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 }
+// Workout kcal on day d: from the script's per-day totals, or from Reports' activity list if that is loaded.
+function burnOn(d) {
+  var a = (DATA.burn && DATA.burn[d]) || 0;
+  var h = ((DATA.hist && DATA.hist.sets) || []).filter(function (x) { return x.d === d; }).reduce(function (t, x) { return t + (x.kcal || 0); }, 0);
+  return Math.max(a, h);
+}
+var MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Drink'];
+// One row per day: kcal per meal type, total kcal and protein (and workout burn). days: list of yyyy-mm-dd, newest first.
+function mealRows(days, food) {
+  return days.map(function (d) {
+    var l = food.filter(function (r) { return r.d === d; }), row = { d: d, n: l.length, by: {}, kcal: 0, p: 0, act: burnOn(d) };
+    MEALS.forEach(function (m) { row.by[m] = 0; });
+    l.forEach(function (r) { var m = MEALS.indexOf(r.meal) >= 0 ? r.meal : 'Snack'; row.by[m] += r.kcal || 0; row.kcal += r.kcal || 0; row.p += r.p || 0; });
+    return row;
+  });
+}
+function mealTable(rows, onDay) {
+  var kt = foodGoal('Food kcal per day'), f = function (v) { return v ? Math.round(v).toLocaleString() : '–'; };
+  return '<table class="mtab"><tr><th>Day</th><th>Bkfst</th><th>Lunch</th><th>Dinner</th><th>Snack</th><th>Drink</th><th>Total</th><th>Prot</th><th>Burn</th></tr>' +
+    rows.map(function (r) {
+      return '<tr' + (r.d === onDay ? ' class="on"' : '') + ' data-fday="' + r.d + '"><td>' + esc(pd(r.d).toLocaleDateString([], { month: 'numeric', day: 'numeric' })) + '</td>' +
+        MEALS.map(function (m) { return '<td>' + f(r.by[m]) + '</td>'; }).join('') +
+        '<td class="t"' + (kt && r.kcal > kt ? ' style="color:var(--err)"' : '') + '>' + f(r.kcal) + '</td><td>' + (r.n ? Math.round(r.p) : '–') + '</td><td>' + f(r.act) + '</td></tr>';
+    }).join('') + '</table>';
+}
+function renderFoodSummary() {
+  var t = ds(new Date()), days = [];
+  for (var i = 0; i < 14; i++) days.push(addD(t, -i));
+  var rows = mealRows(days, DATA.food || []).filter(function (r, i) { return r.n || r.act || i === 0; });
+  $('fd-sum').innerHTML = mealTable(rows, FD.day) + '<p class="muted" style="font-size:12px;margin:6px 0 0">Last 14 days, kcal. Burn = workout calories. Tap a day to open it.</p>';
+}
 function renderFoodHome() {
   var t = ds(new Date()), s = foodSum(foodOn(t)), kt = foodGoal('Food kcal per day'), pt = foodGoal('Protein per day');
   $('hf-kcal').textContent = Math.round(s.kcal).toLocaleString();
@@ -2958,9 +3022,9 @@ function foodBar(label, v, t, unit) {
 }
 function renderFood() {
   var d = FD.day || ds(new Date()), list = foodOn(d), s = foodSum(list), kt = foodGoal('Food kcal per day'), pt = foodGoal('Protein per day');
-  var act = ((DATA.hist && DATA.hist.sets) || []).filter(function (x) { return x.d === d; }).reduce(function (t, x) { return t + (x.kcal || 0); }, 0);
-  if (d === ds(new Date()) && DATA.todayKcal != null) act = Math.max(act, DATA.todayKcal);
+  var act = burnOn(d);
   $('fd-day').textContent = dayLabel(d);
+  renderFoodSummary();
   $('fd-sub').textContent = list.length + ' item' + (list.length === 1 ? '' : 's') + (kt ? ' · ' + (kt - s.kcal >= 0 ? Math.round(kt - s.kcal).toLocaleString() + ' kcal left' : Math.round(s.kcal - kt).toLocaleString() + ' kcal over') : '');
   $('fd-kcal').textContent = Math.round(s.kcal).toLocaleString();
   $('fd-p').textContent = Math.round(s.p) + ' g';
@@ -2976,7 +3040,7 @@ function renderFood() {
 function openFood(day) {
   FD.day = day || FD.day || ds(new Date());
   renderFood(); show('food');
-  call('food', { days: 60 }).then(function (o) { DATA.food = o.food; renderFood(); renderFoodHome(); }).catch(function (e) { toast(e.message, true); });
+  call('food', { days: 60 }).then(function (o) { DATA.food = o.food; if (o.burn) DATA.burn = o.burn; renderFood(); renderFoodHome(); }).catch(function (e) { toast(e.message, true); });
 }
 $('b-food-home').onclick = function () { openFood(ds(new Date())); };
 $('b-fd-refresh').onclick = function () { openFood(FD.day); };
@@ -3010,6 +3074,9 @@ function openFoodEdit(r) {
   show('fedit'); if (!r) $('fe-food').focus();
 }
 $('b-fd-add').onclick = function () { openFoodEdit(null); };
+$('fd-sum').onclick = function (e) { var r = e.target.closest('[data-fday]'); if (r) { FD.day = r.getAttribute('data-fday'); renderFood(); window.scrollTo(0, 0); } };
+$('b-fd-prompt').onclick = function () { copyText('cp-prompt', 'Claude prompt'); };
+$('b-fp-prompt').onclick = function () { copyText('cp-prompt', 'Claude prompt'); };
 $('b-fe-back').onclick = function () { renderFood(); show('food'); };
 $('b-fe-save').onclick = function () {
   var p = { id: FD.edit ? FD.edit.id : '', d: $('fe-date').value, time: $('fe-time').value, meal: $('fe-meal').value, food: $('fe-food').value.trim(),
@@ -3042,6 +3109,7 @@ function parseFoodLines(text) {
   var out = [], bad = [];
   String(text || '').split(/\r?\n/).forEach(function (line, i) {
     var l = line.trim(); if (!l) return;
+    if (/^```/.test(l) || (l.indexOf('|') < 0 && l.indexOf('\t') < 0)) return;   // code-block fences and Claude's notes under the lines
     var f = l.indexOf('|') >= 0 ? l.split('|') : l.split('\t');
     f = f.map(function (x) { return x.trim(); });
     if (/^food$/i.test(f[0])) f.shift();
