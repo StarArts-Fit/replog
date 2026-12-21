@@ -534,7 +534,7 @@ var INSTRUCTIONS = {
     <button class="item" id="b-to-watch"><span class="grow">Apple Watch<small>Set, Pause and End from your watch</small></span><span class="muted">›</span></button>
   </div>
   <button class="danger" id="b-logout">Log out</button>
-  <p class="muted" style="text-align:center" id="st-version">RepLog version 2026-12-21c</p>
+  <p class="muted" style="text-align:center" id="st-version">RepLog version 2026-12-21d</p>
 </section>
 <section id="s-watch">
   <div class="row"><button class="icon" data-go="settings" aria-label="Back">‹</button><h1>Apple Watch</h1></div>
@@ -673,7 +673,13 @@ If I tell you my daily calorie, protein and fiber targets, keep a running total 
   <button class="primary" id="b-ph-go">Estimate with Claude</button>
   <div class="card" id="ph-out" style="display:none;padding:0"><div class="list" id="ph-list"></div></div>
   <p class="muted" id="ph-assume"></p>
+  <div class="card" id="ph-talk" style="display:none;flex-direction:column;gap:10px">
+    <div id="ph-hist" class="muted" style="font-size:13px"></div>
+    <label>Tell Claude (what it is, how much, what you didn't eat)<textarea id="ph-fix" maxlength="500" style="height:70px" placeholder="e.g. It's La Dolce Vita biscotti, 2 of them. I only ate half the rice."></textarea></label>
+    <button class="secondary" id="b-ph-fix">Send to Claude</button>
+  </div>
   <button class="primary" id="b-ph-add" style="display:none">Add to Food log</button>
+  <p class="muted" id="ph-mf" style="font-size:13px"></p>
   <p class="muted" style="font-size:13px">The photo goes from your RepLog script to Claude with your own API key and is not stored. Each photo costs about 1–3¢ of your prepaid credit.</p>
 </section>
 <section id="s-apikey">
@@ -690,6 +696,12 @@ If I tell you my daily calorie, protein and fiber targets, keep a running total 
     <p class="muted">Anthropic doesn't let apps read your balance, so RepLog keeps its own count: enter what you loaded (or what the Console shows now) and RepLog takes off the cost of each photo. It can drift a few cents from the Console; enter the Console's number again any time, and after each top-up.</p>
     <label>Balance now ($)<input id="ak-credit" type="number" inputmode="decimal" placeholder="e.g. 5.00"></label>
     <button class="secondary" id="b-ak-credit">Set balance</button>
+  </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:12px">
+    <h3 style="margin:0">My foods</h3>
+    <p class="muted">Foods you eat often, with label values, one per line. Claude uses these numbers whenever a photo or your note matches one. Tap ★ on a photo item to add it here.</p>
+    <textarea id="mf-text" style="height:160px;font-size:14px" placeholder="La Dolce Vita almond biscotti: 2 biscotti (38 g) = 170 kcal, 4 g protein, 1 g fiber"></textarea>
+    <button class="secondary" id="b-mf-save">Save my foods</button>
   </div>
   <div class="card howto">
     <h3>Get a key (once)</h3>
@@ -1035,7 +1047,7 @@ function repWord(m) { return isTrips(m) ? ' trips' : ''; }
 function isStrength(m) { return m.category !== 'Cardio' && m.category !== 'Flexibility'; }
 
 /* ---------- start-up ---------- */
-var APP_VERSION = '2026-12-21c';
+var APP_VERSION = '2026-12-21d';
 function renderVersion() {
   var sv = DATA.serverVersion;
   $('st-version').textContent = 'RepLog version ' + APP_VERSION + ' · script ' + (sv || 'older than 2026-12-21a') + (sv && sv !== APP_VERSION ? ' (update Code.gs)' : '');
@@ -3473,48 +3485,88 @@ function to12(t) { var m = String(t || '').match(/^(\d{1,2}):(\d{2})/); if (!m) 
 $('b-fd-photo').onclick = function () {
   if (!DATA.photo || !DATA.photo.key) { $('b-to-apikey').onclick(); toast('Add your Claude API key first.'); return; }
   var now = new Date();
-  PH = { img: null, rows: [] }; $('ph-file').value = ''; $('ph-img').style.display = 'none'; $('ph-pick-t').textContent = '📷 Take or choose a photo';
+  PH = { img: null, rows: [], hist: [], raw: '' }; $('ph-file').value = ''; $('ph-fix').value = ''; $('ph-talk').style.display = 'none'; $('ph-hist').innerHTML = ''; $('ph-img').style.display = 'none'; $('ph-pick-t').textContent = '📷 Take or choose a photo';
   $('ph-date').value = FD.day && FD.day !== ds(now) ? FD.day : ds(now); $('ph-time').value = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
   $('ph-note').value = ''; $('ph-out').style.display = 'none'; $('b-ph-add').style.display = 'none'; $('ph-assume').textContent = '';
-  renderPhotoBal(); show('fphoto');
+  renderPhotoBal(); renderMyFoodsLine(); show('fphoto');
 };
 $('b-ph-back').onclick = function () { renderFood(); show('food'); };
 $('ph-file').onchange = function () {
   var f = this.files && this.files[0]; if (!f) return;
-  shrinkPhoto(f).then(function (d) { PH.img = d; $('ph-img').src = d; $('ph-img').style.display = 'block'; $('ph-pick-t').textContent = '📷 Use a different photo'; })
+  shrinkPhoto(f).then(function (d) { PH.img = d; PH.rows = []; PH.hist = []; PH.raw = ''; $('ph-out').style.display = 'none'; $('ph-talk').style.display = 'none'; $('b-ph-add').style.display = 'none'; $('ph-assume').textContent = ''; $('ph-img').src = d; $('ph-img').style.display = 'block'; $('ph-pick-t').textContent = '📷 Use a different photo'; })
     .catch(function (e) { toast(e.message, true); });
 };
 function renderPhotoRows() {
   $('ph-list').innerHTML = PH.rows.map(function (r, i) {
-    return '<div class="srow"><label class="ck" style="padding:0;border:0"><input type="checkbox" data-pk="' + i + '"' + (r.on ? ' checked' : '') + '><span class="grow"><b>' + esc(r.food) + '</b><small>' + esc([r.meal, r.amount].filter(Boolean).join(' · ')) + '</small></span></label>' +
+    return '<div class="srow"><div class="row" style="gap:10px;align-items:center"><label class="ck" style="padding:0;border:0;flex:0 0 auto"><input type="checkbox" data-pk="' + i + '"' + (r.on ? ' checked' : '') + '></label>' +
+      '<span class="grow"><small>' + esc(r.meal + (r.how === 'Label' ? ' · label values' : '')) + '</small></span><button class="chip" data-pstar="' + i + '" style="margin:0" aria-label="Save to My foods">★ Save</button></div>' +
+      '<div class="grid2" style="margin-top:8px"><label>Food<input data-pf="food" data-i="' + i + '" maxlength="120" value="' + esc(r.food) + '"></label><label>Amount<input data-pf="amount" data-i="' + i + '" maxlength="80" value="' + esc(r.amount) + '"></label></div>' +
       '<div class="grid3" style="margin-top:8px"><label>kcal<input type="number" inputmode="numeric" data-pf="kcal" data-i="' + i + '" value="' + r.kcal + '"></label><label>Protein (g)<input type="number" inputmode="decimal" data-pf="p" data-i="' + i + '" value="' + (r.p === '' ? '' : r.p) + '"></label><label>Fiber (g)<input type="number" inputmode="decimal" data-pf="fb" data-i="' + i + '" value="' + (r.fb === '' ? '' : r.fb) + '"></label></div></div>';
   }).join('');
   var on = PH.rows.filter(function (r) { return r.on; }), k = on.reduce(function (t, r) { return t + (r.kcal || 0); }, 0);
   $('b-ph-add').style.display = PH.rows.length ? 'block' : 'none';
   $('b-ph-add').textContent = 'Add ' + on.length + ' item' + (on.length === 1 ? '' : 's') + ' · ' + Math.round(k) + ' kcal';
 }
-$('ph-list').addEventListener('change', function (e) { var i = e.target.getAttribute('data-pk'); if (i != null) { PH.rows[+i].on = e.target.checked; renderPhotoRows(); } });
+$('ph-list').addEventListener('change', function (e) { var i = e.target.getAttribute('data-pk'); if (i != null) { PH.rows[+i].on = e.target.checked; PH.edited = true; renderPhotoRows(); } });
 $('ph-list').addEventListener('input', function (e) {
   var f = e.target.getAttribute('data-pf'), i = e.target.getAttribute('data-i'); if (!f) return;
+  PH.edited = true;
+  if (f === 'food' || f === 'amount') { PH.rows[+i][f] = e.target.value; return; }
   var v = n(e.target.value); PH.rows[+i][f] = v == null ? (f === 'kcal' ? 0 : '') : v;
   var on = PH.rows.filter(function (r) { return r.on; }); $('b-ph-add').textContent = 'Add ' + on.length + ' item' + (on.length === 1 ? '' : 's') + ' · ' + Math.round(on.reduce(function (t, r) { return t + (r.kcal || 0); }, 0)) + ' kcal';
 });
 $('b-ph-go').onclick = function () {
   if (!PH.img) { toast('Take or choose a photo first.', true); return; }
   var d = $('ph-date').value || ds(new Date()), t = to12($('ph-time').value);
-  busy(true, 'Claude is looking at your photo…');
-  call('foodPhoto', { image: PH.img.split(',')[1], media_type: 'image/jpeg', note: $('ph-note').value.trim(), d: d, time: t }, 120000).then(function (o) {
+  PH.hist = []; PH.raw = ''; PH.edited = false; $('ph-hist').innerHTML = '';
+  askPhoto(d, t, 'Claude is looking at your photo…');
+};
+// One turn of the photo conversation. PH.hist holds the earlier answers and corrections; the script sends them all again with the photo.
+function askPhoto(d, t, msg) {
+  busy(true, msg);
+  call('foodPhoto', { image: PH.img.split(',')[1], media_type: 'image/jpeg', note: $('ph-note').value.trim(), d: d, time: t, history: PH.hist }, 120000).then(function (o) {
     busy(false); DATA.photo = o.photo; renderPhotoBal();
-    PH.rows = (o.items || []).map(function (x) { return { on: true, d: d, time: t, meal: x.meal, food: x.food, amount: x.amount, kcal: Math.round(x.kcal), p: x.protein_g == null ? '' : Math.round(x.protein_g * 10) / 10, fb: x.fiber_g == null ? '' : Math.round(x.fiber_g * 10) / 10, how: 'Photo estimate', notes: x.notes || '' }; });
+    PH.d = d; PH.t = t; PH.raw = o.raw || ''; PH.edited = false;
+    PH.rows = (o.items || []).map(function (x) { return { on: true, d: d, time: t, meal: x.meal, food: x.food, amount: x.amount, kcal: Math.round(x.kcal), p: x.protein_g == null ? '' : Math.round(x.protein_g * 10) / 10, fb: x.fiber_g == null ? '' : Math.round(x.fiber_g * 10) / 10, how: x.source === 'my food' || x.source === 'label' ? 'Label' : 'Photo estimate', notes: x.notes || '' }; });
     $('ph-out').style.display = PH.rows.length ? 'block' : 'none';
-    $('ph-assume').textContent = (o.assumptions ? 'Claude assumed: ' + o.assumptions + ' ' : '') + (o.cost != null ? 'This photo cost ' + (Math.round(o.cost * 1000) / 10) + '¢.' : '');
-    if (!PH.rows.length) toast('Claude did not find any food or drink in that photo.', true);
+    $('ph-talk').style.display = PH.raw ? 'flex' : 'none';
+    $('ph-assume').textContent = (o.assumptions ? 'Claude: ' + o.assumptions + ' ' : '') + (o.cost != null ? '(' + (Math.round(o.cost * 1000) / 10) + '¢)' : '');
+    if (!PH.rows.length) toast('Claude did not find any food or drink. Tell Claude what it is below.', true);
     renderPhotoRows();
   }).catch(function (e) {
     busy(false);
     if (e.code === 'no_credit') { DATA.photo = DATA.photo || {}; DATA.photo.nocredit = true; renderPhotoBal(); ask('No credits left', 'Your Claude API credit has run out. Top up at console.anthropic.com (Billing), then enter the new balance in Settings › Food photo.', 'OK', function () {}); return; }
     toast(e.message, true);
   });
+}
+$('b-ph-fix').onclick = function () {
+  var fix = $('ph-fix').value.trim(), said = fix || '(I changed the items)';
+  if (!PH.raw) { toast('Estimate the photo first.', true); return; }
+  if (!fix && !PH.edited) { toast('Type what Claude should change.', true); return; }
+  if (PH.edited) fix += (fix ? '\n' : '') + 'I changed the list to: ' + PH.rows.map(function (r) { return (r.on ? '' : '(not eaten) ') + r.food + ', ' + r.amount + ', ' + r.kcal + ' kcal, ' + (r.p === '' ? '?' : r.p) + ' g protein, ' + (r.fb === '' ? '?' : r.fb) + ' g fiber'; }).join('; ');
+  PH.hist.push({ a: PH.raw, fix: fix, said: said });
+  $('ph-hist').innerHTML = PH.hist.map(function (h) { return '<div>You: ' + esc(h.said || h.fix) + '</div>'; }).join('');
+  $('ph-fix').value = '';
+  askPhoto(PH.d, PH.t, 'Claude is updating the estimate…');
+};
+$('ph-list').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-pstar]'); if (!b) return;
+  var r = PH.rows[+b.getAttribute('data-pstar')];
+  var line = r.food + ': ' + r.amount + ' = ' + r.kcal + ' kcal, ' + (r.p === '' ? 0 : r.p) + ' g protein, ' + (r.fb === '' ? 0 : r.fb) + ' g fiber';
+  var cur = (DATA.photo && DATA.photo.myFoods) || '';
+  if (cur.split('\n').indexOf(line) >= 0) { toast('Already in My foods.'); return; }
+  call('myFoods', { text: (cur ? cur + '\n' : '') + line }).then(function (o) { DATA.photo = DATA.photo || {}; DATA.photo.myFoods = o.text; renderMyFoodsLine(); toast('Saved to My foods. Fix the numbers there if the label says otherwise.'); })
+    .catch(function (e) { toast(e.message, true); });
+});
+function renderMyFoodsLine() {
+  var t = (DATA.photo && DATA.photo.myFoods) || '', k = t ? t.split('\n').length : 0;
+  $('ph-mf').textContent = k ? 'Claude knows your ' + k + ' saved food' + (k === 1 ? '' : 's') + ' (Settings › Food photo › My foods).' : 'Tip: save foods you eat often with ★, or in Settings › Food photo › My foods, so Claude uses their label numbers.';
+  if ($('mf-text') && document.activeElement !== $('mf-text')) $('mf-text').value = t;
+}
+$('b-mf-save').onclick = function () {
+  busy(true, 'Saving…');
+  call('myFoods', { text: $('mf-text').value }).then(function (o) { busy(false); DATA.photo = DATA.photo || {}; DATA.photo.myFoods = o.text; renderMyFoodsLine(); toast('My foods saved'); })
+    .catch(function (e) { busy(false); toast(e.message, true); });
 };
 $('b-ph-add').onclick = function () {
   var rows = PH.rows.filter(function (r) { return r.on; }).map(function (r) { return { d: r.d, time: r.time, meal: r.meal, food: r.food, amount: r.amount, kcal: r.kcal, p: r.p, fb: r.fb, how: r.how, notes: r.notes }; });
@@ -3529,6 +3581,7 @@ $('b-ph-add').onclick = function () {
 // Settings › Food photo
 function renderApiStatus() {
   var p = DATA.photo || {};
+  renderMyFoodsLine();
   $('ak-status').innerHTML = '<p style="margin:0;font-weight:600">' + (p.key ? 'Key saved (…' + esc(p.last4 || '') + ')' : 'No key yet') + '</p><p class="muted" style="margin-top:4px">' + esc(photoLine(p)) + '</p>' +
     (p.since ? '<p class="muted" style="font-size:12px;margin-top:4px">Counting since ' + esc(p.since) + '.</p>' : '');
   $('ak-credit').value = p.credit != null ? (Math.round(Math.max(0, p.credit - p.spent) * 100) / 100).toFixed(2) : '';
