@@ -6,6 +6,9 @@
  * INVITE_CODE below is what a new person must enter once to create an account
  * (and what Ani enters once to set a login on the existing U001 record).
  * After any change: Deploy > Manage deployments > pencil > Version: New version > Deploy.
+ * Version 2026-12-21e: 📷 photo access. Only the admin (U001) has it by default; the admin turns it on per user
+ *                      (Script Properties pa_<uid> = 'own' their own key, billed to them | 'admin' the admin's key and credit).
+ *                      action photoAccess (admin only): list users / set access. Off = button hidden, calls refused.
  * Version 2026-12-21d: 📷 photo is a conversation: foodPhoto takes history [{a, fix}] and revises the same estimate;
  *                      My foods (Script Properties mf_<uid>, action myFoods, claudeFood op 'myfoods') go with every photo;
  *                      items carry source (photo | my food | label).
@@ -41,7 +44,7 @@
  *                      "Repeat last workout") and the last weight / reps / sets used on each machine.
  */
 
-const VERSION = '2026-12-21d';
+const VERSION = '2026-12-21e';
 const API_KEY = 'SET_BY_GITHUB_ACTION';   // = the invite code
 const SESSION_DAYS = 180;                                   // stay logged in this long per phone
 
@@ -78,7 +81,7 @@ function doPost(e) {
 
 function api(token, action, payload) {
   const b = payload || {};
-  const writes = ['signup', 'login', 'requestReset', 'resetPassword', 'logWeight', 'startWorkout', 'logSet', 'endWorkout', 'cancelWorkout', 'logout', 'saveProfile', 'saveGoal', 'setGoalStatus', 'liveSync', 'watchKey', 'claudeKey', 'saveTemplate', 'deleteTemplate', 'saveFood', 'deleteFood', 'importFood', 'setEffort', 'editActivity', 'photoSetup', 'myFoods'];
+  const writes = ['signup', 'login', 'requestReset', 'resetPassword', 'logWeight', 'startWorkout', 'logSet', 'endWorkout', 'cancelWorkout', 'logout', 'saveProfile', 'saveGoal', 'setGoalStatus', 'liveSync', 'watchKey', 'claudeKey', 'saveTemplate', 'deleteTemplate', 'saveFood', 'deleteFood', 'importFood', 'setEffort', 'editActivity', 'photoSetup', 'myFoods', 'photoAccess'];
   const lock = LockService.getScriptLock();
   if (writes.indexOf(action) >= 0) lock.waitLock(20000);
   try {
@@ -143,7 +146,8 @@ function api(token, action, payload) {
         case 'editActivity':  res = editActivity(userId, b); break;
         case 'photoSetup':    res = photoSetup(userId, b); break;
         case 'foodPhoto':     res = foodPhoto(userId, b); break;
-        case 'myFoods':       res = myFoods(userId, b); break;   // no lock: the Claude call takes several seconds
+        case 'myFoods':       res = photoAccessOf(userId) === 'off' ? noPhoto() : myFoods(userId, b); break;
+        case 'photoAccess':   res = photoAccessAdmin(userId, b); break;   // no lock: the Claude call takes several seconds
         default:              res = { ok: false, error: 'unknown action' };
       }
     }
@@ -1383,14 +1387,31 @@ function photoState(userId) {
   return v ? JSON.parse(v) : { credit: null, spent: 0, n: 0, since: '', nocredit: false };
 }
 function photoSave(userId, st) { PropertiesService.getScriptProperties().setProperty('pb_' + userId, JSON.stringify(st)); }
+// Who may use the 📷 photo, and whose key pays: the admin always (own key); others only when the admin turns them on.
+const PHOTO_ADMIN = 'U001';
+function photoAccessOf(userId) {
+  if (userId === PHOTO_ADMIN) return 'own';
+  const a = PropertiesService.getScriptProperties().getProperty('pa_' + userId);
+  return a === 'own' || a === 'admin' ? a : 'off';
+}
+function photoBiller(userId) { return photoAccessOf(userId) === 'admin' ? PHOTO_ADMIN : userId; }
+function noPhoto() { return { ok: false, code: 'no_photo', error: 'Food photo is not turned on for you. Ask the RepLog admin.' }; }
+// access: off | own (own key) | admin (uses the admin's key: shared, no key or balance settings for this user)
 function photoStatus(userId) {
-  const key = PropertiesService.getScriptProperties().getProperty('pk_' + userId) || '';
-  const st = photoState(userId);
-  return { key: !!key, last4: key ? key.slice(-4) : '', myFoods: myFoodsText(userId), credit: st.credit, spent: Math.round(st.spent * 10000) / 10000, n: st.n, since: st.since, nocredit: !!st.nocredit };
+  const access = photoAccessOf(userId), base = { access: access, admin: userId === PHOTO_ADMIN };
+  if (access === 'off') return Object.assign(base, { key: false });
+  const bill = photoBiller(userId);
+  const key = PropertiesService.getScriptProperties().getProperty('pk_' + bill) || '';
+  const st = photoState(bill);
+  return { access: access, admin: userId === PHOTO_ADMIN, shared: bill !== userId, key: !!key, last4: key && bill === userId ? key.slice(-4) : '', myFoods: myFoodsText(userId), credit: st.credit, spent: Math.round(st.spent * 10000) / 10000, n: st.n, since: st.since, nocredit: !!st.nocredit };
 }
 
 // b: key (save), removeKey, credit (balance now in $: restarts the count). No fields: just the status.
 function photoSetup(userId, b) {
+  const access = photoAccessOf(userId);
+  if (access === 'off') return noPhoto();
+  if (access === 'admin' && (b.key || b.removeKey || (b.credit !== undefined && b.credit !== null && b.credit !== '')))
+    return { ok: false, error: 'You use the admin\'s key, so the key and balance are set by the admin.' };
   const p = PropertiesService.getScriptProperties();
   if (b.removeKey) p.deleteProperty('pk_' + userId);
   if (b.key) {
@@ -1405,6 +1426,19 @@ function photoSetup(userId, b) {
     photoSave(userId, { credit: Math.round(c * 100) / 100, spent: 0, n: 0, since: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd'), nocredit: c <= 0 });
   }
   return { ok: true, photo: photoStatus(userId) };
+}
+
+// Admin only. b.user_id_set + b.access ('off' | 'own' | 'admin'): change one user. Always answers with the list.
+function photoAccessAdmin(userId, b) {
+  if (userId !== PHOTO_ADMIN) return { ok: false, error: 'Only the RepLog admin can change Food photo access.' };
+  const p = PropertiesService.getScriptProperties();
+  const users = rows('Users').filter(u => u.user_id && u.user_id !== PHOTO_ADMIN);
+  if (b.user_id_set) {
+    if (!users.some(u => u.user_id === b.user_id_set)) return { ok: false, error: 'User not found.' };
+    if (['off', 'own', 'admin'].indexOf(b.access) < 0) return { ok: false, error: 'Pick off, their own key, or your key.' };
+    if (b.access === 'off') p.deleteProperty('pa_' + b.user_id_set); else p.setProperty('pa_' + b.user_id_set, b.access);
+  }
+  return { ok: true, users: users.map(u => ({ user_id: u.user_id, name: String(u.full_name || u.username || u.user_id), access: photoAccessOf(u.user_id) })) };
 }
 
 // My foods: the user's own foods with label values, one per line, sent with every photo. b.text: save (empty clears); no text: read.
@@ -1455,8 +1489,10 @@ const PHOTO_SCHEMA = {
 // b: image (base64 JPEG), media_type, note, d (yyyy-mm-dd), time ("h:mm AM"),
 //    history: earlier turns of this photo [{a: Claude's answer as JSON text, fix: the user's correction}], oldest first
 function foodPhoto(userId, b) {
-  const key = PropertiesService.getScriptProperties().getProperty('pk_' + userId);
-  if (!key) return { ok: false, error: 'Add your Claude API key first: Settings › Food photo.' };
+  if (photoAccessOf(userId) === 'off') return noPhoto();
+  const bill = photoBiller(userId);
+  const key = PropertiesService.getScriptProperties().getProperty('pk_' + bill);
+  if (!key) return { ok: false, error: bill === userId ? 'Add your Claude API key first: Settings › Food photo.' : 'The admin\'s Claude key is not set up yet.' };
   const img = String(b.image || '');
   if (!img || img.length > 5000000) return { ok: false, error: 'Send a photo (under about 3 MB).' };
   const mt = ['image/jpeg', 'image/png', 'image/webp'].indexOf(b.media_type) >= 0 ? b.media_type : 'image/jpeg';
@@ -1501,7 +1537,7 @@ function foodPhoto(userId, b) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   let st;
-  try { st = photoState(userId); st.spent = (st.spent || 0) + cost; st.n = (st.n || 0) + 1; st.nocredit = false; photoSave(userId, st); }
+  try { st = photoState(bill); st.spent = (st.spent || 0) + cost; st.n = (st.n || 0) + 1; st.nocredit = false; photoSave(bill, st); }
   finally { lock.releaseLock(); }
   if (o.stop_reason === 'refusal') return { ok: false, error: 'Claude could not estimate this photo. Try another photo, or add the food by hand.', photo: photoStatus(userId) };
   if (o.stop_reason === 'max_tokens') return { ok: false, error: 'Claude ran out of room on this photo. Try again, or crop the photo.', photo: photoStatus(userId) };
@@ -1520,7 +1556,7 @@ function foodPhoto(userId, b) {
 function photoError(userId, code, o) {
   const err = (o && o.error) || {}, msg = String(err.message || ''), type = String(err.type || '');
   if (code === 402 || type === 'billing_error' || /credit balance/i.test(msg)) {
-    const st = photoState(userId); st.nocredit = true; photoSave(userId, st);
+    const bill = photoBiller(userId), st = photoState(bill); st.nocredit = true; photoSave(bill, st);
     return { ok: false, code: 'no_credit', error: 'No credits left. Top up at console.anthropic.com, then set the balance in Settings › Food photo.', photo: photoStatus(userId) };
   }
   if (code === 401 || code === 403) return { ok: false, error: 'Claude did not accept the API key. Check it in Settings › Food photo.' };
