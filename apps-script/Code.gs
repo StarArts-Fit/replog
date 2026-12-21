@@ -6,6 +6,9 @@
  * INVITE_CODE below is what a new person must enter once to create an account
  * (and what Ani enters once to set a login on the existing U001 record).
  * After any change: Deploy > Manage deployments > pencil > Version: New version > Deploy.
+ * Version 2026-12-21d: 📷 photo is a conversation: foodPhoto takes history [{a, fix}] and revises the same estimate;
+ *                      My foods (Script Properties mf_<uid>, action myFoods, claudeFood op 'myfoods') go with every photo;
+ *                      items carry source (photo | my food | label).
  * Version 2026-12-21c: authorize() to run once in the editor (grants every permission RepLog uses, writes nothing);
  *                      the 📷 photo says so in plain words if Google's permission is missing.
  * Version 2026-12-21b: fiber. FoodLog column M fiber_g (added automatically; older rows are not changed), fb on every
@@ -38,7 +41,7 @@
  *                      "Repeat last workout") and the last weight / reps / sets used on each machine.
  */
 
-const VERSION = '2026-12-21c';
+const VERSION = '2026-12-21d';
 const API_KEY = 'SET_BY_GITHUB_ACTION';   // = the invite code
 const SESSION_DAYS = 180;                                   // stay logged in this long per phone
 
@@ -75,7 +78,7 @@ function doPost(e) {
 
 function api(token, action, payload) {
   const b = payload || {};
-  const writes = ['signup', 'login', 'requestReset', 'resetPassword', 'logWeight', 'startWorkout', 'logSet', 'endWorkout', 'cancelWorkout', 'logout', 'saveProfile', 'saveGoal', 'setGoalStatus', 'liveSync', 'watchKey', 'claudeKey', 'saveTemplate', 'deleteTemplate', 'saveFood', 'deleteFood', 'importFood', 'setEffort', 'editActivity', 'photoSetup'];
+  const writes = ['signup', 'login', 'requestReset', 'resetPassword', 'logWeight', 'startWorkout', 'logSet', 'endWorkout', 'cancelWorkout', 'logout', 'saveProfile', 'saveGoal', 'setGoalStatus', 'liveSync', 'watchKey', 'claudeKey', 'saveTemplate', 'deleteTemplate', 'saveFood', 'deleteFood', 'importFood', 'setEffort', 'editActivity', 'photoSetup', 'myFoods'];
   const lock = LockService.getScriptLock();
   if (writes.indexOf(action) >= 0) lock.waitLock(20000);
   try {
@@ -139,7 +142,8 @@ function api(token, action, payload) {
         case 'getActivity':   res = getActivity(userId, b); break;
         case 'editActivity':  res = editActivity(userId, b); break;
         case 'photoSetup':    res = photoSetup(userId, b); break;
-        case 'foodPhoto':     res = foodPhoto(userId, b); break;   // no lock: the Claude call takes several seconds
+        case 'foodPhoto':     res = foodPhoto(userId, b); break;
+        case 'myFoods':       res = myFoods(userId, b); break;   // no lock: the Claude call takes several seconds
         default:              res = { ok: false, error: 'unknown action' };
       }
     }
@@ -1272,7 +1276,8 @@ function claudeFood(b) {
     else if (op === 'update') r = saveFood(Object.assign({}, b.row || {}, { user_id: userId, id: String((b.row || {}).id || '') || 'none' }));
     else if (op === 'delete') r = deleteFood({ user_id: userId, id: b.id });
     else if (op === 'fiber') r = setFiber(userId, b.items);
-    else return { ok: false, error: 'Unknown op. Use add, list, update, delete or fiber.' };
+    else if (op === 'myfoods') r = myFoods(userId, b);
+    else return { ok: false, error: 'Unknown op. Use add, list, update, delete, fiber or myfoods.' };
     if (r.ok) { delete r.food; r.today = foodToday(userId); }
     return r;
   } finally { lock.releaseLock(); }
@@ -1381,7 +1386,7 @@ function photoSave(userId, st) { PropertiesService.getScriptProperties().setProp
 function photoStatus(userId) {
   const key = PropertiesService.getScriptProperties().getProperty('pk_' + userId) || '';
   const st = photoState(userId);
-  return { key: !!key, last4: key ? key.slice(-4) : '', credit: st.credit, spent: Math.round(st.spent * 10000) / 10000, n: st.n, since: st.since, nocredit: !!st.nocredit };
+  return { key: !!key, last4: key ? key.slice(-4) : '', myFoods: myFoodsText(userId), credit: st.credit, spent: Math.round(st.spent * 10000) / 10000, n: st.n, since: st.since, nocredit: !!st.nocredit };
 }
 
 // b: key (save), removeKey, credit (balance now in $: restarts the count). No fields: just the status.
@@ -1402,6 +1407,18 @@ function photoSetup(userId, b) {
   return { ok: true, photo: photoStatus(userId) };
 }
 
+// My foods: the user's own foods with label values, one per line, sent with every photo. b.text: save (empty clears); no text: read.
+function myFoodsText(userId) { return PropertiesService.getScriptProperties().getProperty('mf_' + userId) || ''; }
+function myFoods(userId, b) {
+  if (b.text !== undefined && b.text !== null) {
+    const t = String(b.text).split(/\r?\n/).map(x => x.trim().slice(0, 200)).filter(Boolean).slice(0, 60).join('\n');
+    if (t.length > 6000) return { ok: false, error: 'My foods is too long. Keep it under about 60 short lines.' };
+    const p = PropertiesService.getScriptProperties();
+    if (t) p.setProperty('mf_' + userId, t); else p.deleteProperty('mf_' + userId);
+  }
+  return { ok: true, text: myFoodsText(userId) };
+}
+
 const PHOTO_SYSTEM = [
   'You estimate calories, protein and fiber from a photo of food or drink for a food log.',
   'List each clearly different food or drink as its own item (for example rice, curry, beans and yogurt on one plate are four items). A mixed salad can be one item, with its dressing as a separate item.',
@@ -1411,23 +1428,32 @@ const PHOTO_SYSTEM = [
   'Estimate portions from plate size, utensils and hands. Assume level teaspoons and tablespoons unless told heaped. Assume typical home cooking oil unless the food looks fried.',
   'If a nutrition label is visible, use it and say so in notes.',
   'The user may add a note (portion, what it is, what was not eaten). The note overrides what the photo suggests.',
-  'assumptions: one or two short sentences on what you assumed that most changes the calories. If there is no food or drink in the photo, return no items and say so in assumptions.'
+  'assumptions: one or two short sentences on what you assumed that most changes the calories. If there is no food or drink in the photo, return no items and say so in assumptions.',
+  'source: "my food" when you used one of the user\'s own foods listed below, "label" when you used a visible nutrition label, otherwise "photo".',
+  'The user may then correct you (what the food is, how much, what was not eaten, or numbers they changed). Each correction overrides the photo and your earlier answer: give the whole revised list again, every item, not only the changed ones.'
 ].join('\n');
+// The user's own foods go after the fixed instructions (so those stay the same from photo to photo).
+function photoSystem(userId) {
+  const mf = myFoodsText(userId);
+  return PHOTO_SYSTEM + (mf ? '\n\nThe user\'s own foods, with label values. When the photo or a correction matches one, use its numbers scaled to the amount eaten:\n' + mf : '');
+}
 
 const PHOTO_SCHEMA = {
   type: 'object',
   properties: {
     items: { type: 'array', items: { type: 'object', properties: {
       meal: { type: 'string', enum: MEALS }, food: { type: 'string' }, amount: { type: 'string' },
-      kcal: { type: 'integer' }, protein_g: { type: 'number' }, fiber_g: { type: 'number' }, notes: { type: 'string' }
-    }, required: ['meal', 'food', 'amount', 'kcal', 'protein_g', 'fiber_g', 'notes'], additionalProperties: false } },
+      kcal: { type: 'integer' }, protein_g: { type: 'number' }, fiber_g: { type: 'number' }, notes: { type: 'string' },
+      source: { type: 'string', enum: ['photo', 'my food', 'label'] }
+    }, required: ['meal', 'food', 'amount', 'kcal', 'protein_g', 'fiber_g', 'notes', 'source'], additionalProperties: false } },
     assumptions: { type: 'string' }
   },
   required: ['items', 'assumptions'],
   additionalProperties: false
 };
 
-// b: image (base64 JPEG), media_type, note, d (yyyy-mm-dd), time ("h:mm AM")
+// b: image (base64 JPEG), media_type, note, d (yyyy-mm-dd), time ("h:mm AM"),
+//    history: earlier turns of this photo [{a: Claude's answer as JSON text, fix: the user's correction}], oldest first
 function foodPhoto(userId, b) {
   const key = PropertiesService.getScriptProperties().getProperty('pk_' + userId);
   if (!key) return { ok: false, error: 'Add your Claude API key first: Settings › Food photo.' };
@@ -1436,16 +1462,24 @@ function foodPhoto(userId, b) {
   const mt = ['image/jpeg', 'image/png', 'image/webp'].indexOf(b.media_type) >= 0 ? b.media_type : 'image/jpeg';
   const text = 'Date ' + String(b.d || '').slice(0, 10) + ', time ' + String(b.time || 'not given').slice(0, 10) + '.' +
     (b.note ? '\nNote from me: ' + String(b.note).slice(0, 300) : '') + '\nEstimate what is in this photo.';
+  // A correction: the photo and first question again, then each earlier answer and the user's correction to it.
+  // The photo turn is marked for caching, so a follow-up costs less than a new photo.
+  const hist = Array.isArray(b.history) ? b.history.slice(-8) : [];
+  const msgs = [{ role: 'user', content: [
+    { type: 'image', source: { type: 'base64', media_type: mt, data: img } },
+    { type: 'text', text: text, cache_control: { type: 'ephemeral' } }
+  ] }];
+  hist.forEach(h => {
+    msgs.push({ role: 'assistant', content: [{ type: 'text', text: String(h.a || '').slice(0, 8000) }] });
+    msgs.push({ role: 'user', content: [{ type: 'text', text: 'Correction: ' + String(h.fix || '').slice(0, 600) }] });
+  });
   const body = {
     model: PHOTO_MODEL,
     max_tokens: 8000,
     fallbacks: 'default',                         // if a safety check declines, Anthropic retries on another model in the same call
-    system: PHOTO_SYSTEM,
+    system: photoSystem(userId),
     output_config: { effort: 'medium', format: { type: 'json_schema', schema: PHOTO_SCHEMA } },
-    messages: [{ role: 'user', content: [
-      { type: 'image', source: { type: 'base64', media_type: mt, data: img } },
-      { type: 'text', text: text }
-    ] }]
+    messages: msgs
   };
   let res;
   try {
@@ -1478,9 +1512,9 @@ function foodPhoto(userId, b) {
     meal: MEALS.indexOf(x.meal) >= 0 ? x.meal : foodMeal(x.meal), food: String(x.food || '').slice(0, 120), amount: String(x.amount || '').slice(0, 80),
     kcal: Math.max(0, Math.min(5000, Math.round(Number(x.kcal) || 0))), protein_g: Math.max(0, Math.min(400, Math.round((Number(x.protein_g) || 0) * 10) / 10)),
     fiber_g: Math.max(0, Math.min(150, Math.round((Number(x.fiber_g) || 0) * 10) / 10)),
-    notes: String(x.notes || '').slice(0, 200)
+    notes: String(x.notes || '').slice(0, 200), source: ['photo', 'my food', 'label'].indexOf(x.source) >= 0 ? x.source : 'photo'
   })).filter(x => x.food);
-  return { ok: true, items: items, assumptions: String(out.assumptions || '').slice(0, 400), cost: Math.round(cost * 10000) / 10000, model: o.model || PHOTO_MODEL, photo: photoStatus(userId) };
+  return { ok: true, items: items, raw: t.slice(0, 8000), assumptions: String(out.assumptions || '').slice(0, 400), cost: Math.round(cost * 10000) / 10000, model: o.model || PHOTO_MODEL, photo: photoStatus(userId) };
 }
 
 function photoError(userId, code, o) {
