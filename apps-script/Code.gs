@@ -6,6 +6,8 @@
  * INVITE_CODE below is what a new person must enter once to create an account
  * (and what Ani enters once to set a login on the existing U001 record).
  * After any change: Deploy > Manage deployments > pencil > Version: New version > Deploy.
+ * Version 2026-12-21c: authorize() to run once in the editor (grants every permission RepLog uses, writes nothing);
+ *                      the 📷 photo says so in plain words if Google's permission is missing.
  * Version 2026-12-21b: fiber. FoodLog column M fiber_g (added automatically; older rows are not changed), fb on every
  *                      food entry (Food screen, edit, paste lines, 📷 estimates, Claude food key), daily fiber in totals
  *                      and Reports, goal type "Fiber per day". Claude food key op 'fiber' sets fiber on saved rows by id.
@@ -36,7 +38,7 @@
  *                      "Repeat last workout") and the last weight / reps / sets used on each machine.
  */
 
-const VERSION = '2026-12-21b';
+const VERSION = '2026-12-21c';
 const API_KEY = 'SET_BY_GITHUB_ACTION';   // = the invite code
 const SESSION_DAYS = 180;                                   // stay logged in this long per phone
 
@@ -1047,6 +1049,14 @@ function watchCmd(key, cmd) {
 /* ---------------- One-time test (run from the editor) ---------------- */
 // Writes one TEST workout + set for user U001, logs the result, then you delete those rows.
 // Expected: Seated Leg Press, ~6.17 min, MET ~5.17, kcal ~43.6 (if U001's latest BodyLog weight is 181 lb).
+// Run this once from the editor (pick authorize, then Run) whenever Google says a permission is missing.
+// Google then asks for every permission RepLog uses (the Sheet, mail, reaching Claude for 📷). It changes no data.
+function authorize() {
+  Logger.log('Sheet: ' + SpreadsheetApp.getActive().getName());
+  const code = UrlFetchApp.fetch('https://api.anthropic.com/v1/models', { muteHttpExceptions: true }).getResponseCode();
+  Logger.log('Claude reachable (answer ' + code + '). RepLog ' + VERSION + ' has all its permissions.');
+}
+
 function testAll() {
   Logger.log('Machines loaded: ' + rows('Machines').length);
   Logger.log('Latest kg for U001: ' + latestKg('U001'));
@@ -1437,10 +1447,16 @@ function foodPhoto(userId, b) {
       { type: 'text', text: text }
     ] }]
   };
-  const res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify(body),
-    headers: { 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' }
-  });
+  let res;
+  try {
+    res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify(body),
+      headers: { 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' }
+    });
+  } catch (e) {
+    if (/permission|authoriz|external_request/i.test(String(e))) return { ok: false, error: 'RepLog needs Google\'s OK to reach Claude (once). In the Sheet: Extensions › Apps Script › pick authorize › Run › Allow. Then try again.' };
+    throw e;
+  }
   const code = res.getResponseCode();
   let o = null;
   try { o = JSON.parse(res.getContentText()); } catch (e) { o = null; }
