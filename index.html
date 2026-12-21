@@ -252,6 +252,13 @@ var INSTRUCTIONS = {
   .srow:last-child { border-bottom: 0; }
   .srow .f { display: grid; grid-template-columns: 44px 1fr 1fr 58px 40px; gap: 8px; align-items: end; }
   .srow .f.iv { grid-template-columns: 24px 1fr 1fr 40px; }
+  .srow .f.iv.lv { grid-template-columns: 24px 1fr 1fr 1fr 40px; }
+  label.rep { flex-direction: row; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; }
+  label.rep input { width: 70px; height: 40px; padding: 0 10px; }
+  .wsum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 10px; }
+  .wsum div { font-size: 12px; color: var(--muted); }
+  .wsum b { display: block; color: var(--text); font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .edbtn { height: 30px; width: auto; padding: 0 10px; font-size: 13px; font-weight: 500; border-radius: 8px; background: transparent; color: var(--soft); border: 1px solid var(--line); margin-left: 8px; flex: 0 0 auto; }
   .srow .f.nt { grid-template-columns: 44px 1fr 40px; }
   .srow label { font-size: 11px; gap: 3px; }
   .srow input { height: 44px; padding: 0 10px; }
@@ -521,11 +528,12 @@ var INSTRUCTIONS = {
   <div class="list">
     <button class="item" id="b-to-profile"><span class="grow">Profile<small>Name, phone, height, birth year, activity</small></span><span class="muted">›</span></button>
     <button class="item" id="b-to-goals"><span class="grow">Goals<small>Add, edit or finish your goals</small></span><span class="muted">›</span></button>
+    <button class="item" id="b-to-apikey"><span class="grow">Food photo (Claude API)<small id="st-photo">API key and prepaid credit balance</small></span><span class="muted">›</span></button>
     <button class="item" id="b-to-ckey"><span class="grow">Claude food key<small>Lets Claude add the food you send it</small></span><span class="muted">›</span></button>
     <button class="item" id="b-to-watch"><span class="grow">Apple Watch<small>Set, Pause and End from your watch</small></span><span class="muted">›</span></button>
   </div>
   <button class="danger" id="b-logout">Log out</button>
-  <p class="muted" style="text-align:center">RepLog version 2026-12-19b</p>
+  <p class="muted" style="text-align:center" id="st-version">RepLog version 2026-12-21a</p>
 </section>
 <section id="s-watch">
   <div class="row"><button class="icon" data-go="settings" aria-label="Back">‹</button><h1>Apple Watch</h1></div>
@@ -554,7 +562,7 @@ var INSTRUCTIONS = {
         <br><b>action</b> = watch
         <br><b>key</b> = paste your watch key
         <br><b>cmd</b> = tap and pick <b>Chosen Item</b></li>
-      <li>Add <b>Show Result</b> (it shows the answer, such as “✓ Set 2 done · resting”).</li>
+      <li>Add <b>Show Notification</b> (it shows the answer, such as “✓ Set 2 done · resting”). Show Notification also works while an Apple Workout is running; allow RepLog notifications in your Fitness Focus.</li>
       <li>Tap the <b>ⓘ</b> / settings for the shortcut and turn on <b>Show on Apple Watch</b>.</li>
       <li>On the watch, open <b>Shortcuts</b> → <b>RepLog</b>. To get there in one tap, add the Shortcuts complication to your watch face and pick RepLog.</li>
     </ol>
@@ -578,8 +586,10 @@ var INSTRUCTIONS = {
     <div id="fd-bars" style="margin-top:10px"></div>
   </div>
   <div class="card" style="padding:0"><div class="list" id="fd-list"></div></div>
+  <button class="primary" id="b-fd-photo">📷 Food photo</button>
+  <p class="muted" id="fd-bal" style="text-align:center;margin-top:-8px;font-size:13px"></p>
   <div class="grid2">
-    <button class="primary" id="b-fd-add">+ Add food</button>
+    <button class="secondary" id="b-fd-add">+ Add food</button>
     <button class="ghost" id="b-fd-paste">📋 Paste from Claude</button>
   </div>
   <details class="card" id="fd-sumbox"><summary style="font-weight:600">Daily summary by meal</summary><div id="fd-sum" style="margin-top:8px"></div></details>
@@ -645,6 +655,51 @@ If I tell you my daily calorie and protein targets, keep a running total for the
   </div>
 </section>
 
+<section id="s-fphoto">
+  <div class="row"><button class="icon" id="b-ph-back" aria-label="Back">‹</button><div><div class="muted" id="ph-bal"></div><h1>Food photo</h1></div></div>
+  <label class="secondary" id="ph-pick" style="height:120px;border:1px dashed var(--acc);border-radius:14px;align-items:center;justify-content:center;font-size:17px;color:var(--text);cursor:pointer">
+    <span id="ph-pick-t">📷 Take or choose a photo</span>
+    <input id="ph-file" type="file" accept="image/*" style="display:none">
+  </label>
+  <img id="ph-img" alt="" style="display:none;width:100%;max-height:320px;object-fit:contain;border-radius:14px;background:var(--card)">
+  <div class="grid2">
+    <label>Date<input id="ph-date" type="date"></label>
+    <label>Time<input id="ph-time" type="time"></label>
+  </div>
+  <label>Anything Claude should know (optional)<input id="ph-note" maxlength="200" placeholder="e.g. half portion, 1 tbsp ranch, heaped tsp sugar"></label>
+  <button class="primary" id="b-ph-go">Estimate with Claude</button>
+  <div class="card" id="ph-out" style="display:none;padding:0"><div class="list" id="ph-list"></div></div>
+  <p class="muted" id="ph-assume"></p>
+  <button class="primary" id="b-ph-add" style="display:none">Add to Food log</button>
+  <p class="muted" style="font-size:13px">The photo goes from your RepLog script to Claude with your own API key and is not stored. Each photo costs about 1–3¢ of your prepaid credit.</p>
+</section>
+<section id="s-apikey">
+  <div class="row"><button class="icon" data-go="settings" aria-label="Back">‹</button><h1>Food photo</h1></div>
+  <p class="muted">The 📷 Food photo button sends a meal photo to Claude, using your own Claude API key and prepaid credits, and adds the estimate to your Food log. Your key is kept in your RepLog script (never on GitHub or this phone).</p>
+  <div class="card" id="ak-status"><p class="muted">Loading…</p></div>
+  <div class="card" style="display:flex;flex-direction:column;gap:12px">
+    <h3 style="margin:0">API key</h3>
+    <label>Claude API key<input id="ak-key" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+    <div class="grid2"><button class="secondary" id="b-ak-save">Save key</button><button class="danger" id="b-ak-del">Remove key</button></div>
+  </div>
+  <div class="card" style="display:flex;flex-direction:column;gap:12px">
+    <h3 style="margin:0">Credit balance</h3>
+    <p class="muted">Anthropic doesn't let apps read your balance, so RepLog keeps its own count: enter what you loaded (or what the Console shows now) and RepLog takes off the cost of each photo. It can drift a few cents from the Console; enter the Console's number again any time, and after each top-up.</p>
+    <label>Balance now ($)<input id="ak-credit" type="number" inputmode="decimal" placeholder="e.g. 5.00"></label>
+    <button class="secondary" id="b-ak-credit">Set balance</button>
+  </div>
+  <div class="card howto">
+    <h3>Get a key (once)</h3>
+    <ol>
+      <li>Go to <b>console.anthropic.com</b> and sign in (or create a Console account; it is separate from your Claude app account).</li>
+      <li><b>Billing</b>: buy credits, for example $5. Prepaid credits expire one year after you buy them.</li>
+      <li><b>API keys</b> › <b>Create key</b>, name it RepLog, copy it.</li>
+      <li>Paste it above, Save key, then enter the amount under Credit balance.</li>
+    </ol>
+    <p>Optional: in Billing, leave auto-reload off so you never spend more than you loaded. When credits run out, the button says "No credits left".</p>
+  </div>
+</section>
+
 <section id="s-reports">
   <div class="row between"><div class="row"><button class="icon" id="b-reports-back" aria-label="Back">‹</button><h1>Reports</h1></div><button class="chip" id="b-r-refresh" style="margin:0">↻ Refresh</button></div>
   <div class="tabs" id="r-tabs">
@@ -652,12 +707,12 @@ If I tell you my daily calorie and protein targets, keep a running total for the
   </div>
   <div class="card filters" id="r-filters">
     <div class="grid2">
-      <label>Period<select id="rf-period">
+      <label>Period<select id="rf-period" autocomplete="off">
         <option value="today">Today</option><option value="week" selected>This week</option><option value="lastweek">Last week</option>
         <option value="month">This month</option><option value="lastmonth">Last month</option>
         <option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="year">This year</option>
         <option value="all">All time</option><option value="custom">Custom dates…</option></select></label>
-      <label class="rf-g">Group by<select id="rf-group">
+      <label class="rf-g">Group by<select id="rf-group" autocomplete="off">
         <option value="day">Day</option><option value="week">Week</option><option value="month">Month</option>
         <option value="machine">Machine</option><option value="category">Category</option></select></label>
     </div>
@@ -665,11 +720,11 @@ If I tell you my daily calorie and protein targets, keep a running total for the
       <label>From<input type="date" id="rf-from"></label><label>To<input type="date" id="rf-to"></label>
     </div>
     <div class="grid2 rf-x">
-      <label>Category<select id="rf-cat"></select></label>
-      <label>Muscle<select id="rf-muscle"></select></label>
+      <label>Category<select id="rf-cat" autocomplete="off"></select></label>
+      <label>Muscle<select id="rf-muscle" autocomplete="off"></select></label>
     </div>
-    <label class="rf-x">Machine<select id="rf-machine"></select></label>
-    <label class="check rf-c"><input type="checkbox" id="rf-compare"> Compare with the previous period</label>
+    <label class="rf-x">Machine<select id="rf-machine" autocomplete="off"></select></label>
+    <label class="check rf-c"><input type="checkbox" id="rf-compare" autocomplete="off"> Compare with the previous period</label>
   </div>
   <div id="r-print-head"></div>
   <div id="r-body" style="display:flex;flex-direction:column;gap:14px"></div>
@@ -757,9 +812,6 @@ If I tell you my daily calorie and protein targets, keep a running total for the
   <p class="acc" id="pl-last" style="font-size:14px"></p>
   <p class="muted" id="pl-note"></p>
   <div id="pl-cardio" style="display:none"></div>
-  <div id="pl-effort" style="display:none">
-    <label>Effort<select id="f-effort"><option value="5">Moderate</option><option value="9">Vigorous</option></select></label>
-  </div>
   <div style="flex:1"></div>
   <button class="primary" id="b-go" style="height:60px;font-size:18px">▶ Start activity</button>
   <div class="grid2">
@@ -800,6 +852,13 @@ If I tell you my daily calorie and protein targets, keep a running total for the
   </div>
   <p class="muted" id="a-hint" style="text-align:center"></p>
   <div class="list" id="a-sets" style="display:none"></div>
+  <div class="card" id="a-wsum" style="display:none">
+    <div class="row between"><h3 style="margin:0;font-size:15px">This workout so far</h3><span class="muted" id="ws-note" style="font-size:12px">incl. this activity</span></div>
+    <div class="wsum" style="margin-top:10px">
+      <div>Started<b id="ws-start">–</b></div><div>Minutes<b id="ws-min">–</b></div><div>kcal<b id="ws-kcal">–</b></div>
+      <div>Activities<b id="ws-acts">–</b></div><div>Sets<b id="ws-sets">–</b></div><div>Volume lb<b id="ws-vol">–</b></div>
+    </div>
+  </div>
   <div class="art" id="a-art"></div>
   <details class="card howto"><summary>How to</summary><div id="a-howto"></div></details>
   <div class="grid2">
@@ -818,7 +877,10 @@ If I tell you my daily calorie and protein targets, keep a running total for the
     <p class="muted" id="l-setnote"></p>
   </div>
   <div id="l-cardio" style="display:none"></div>
-  <label id="l-effort-wrap" style="display:none">Effort<select id="f-leffort"><option value="5">Moderate</option><option value="9">Vigorous</option></select></label>
+  <div id="l-kman-wrap" style="display:none;flex-direction:column;gap:6px">
+    <label>Watch or machine calories (optional)<input id="f-lkman" class="big" type="number" inputmode="numeric" placeholder="e.g. 205"></label>
+    <p class="muted" id="l-kman-hint" style="font-size:13px"></p>
+  </div>
   <div id="l-rpe-wrap" class="rpe-wrap">
     <div class="row between"><span>How hard did it feel?</span><span id="l-rpe-v" class="acc"></span></div>
     <div class="rpe-row" id="l-rpe"></div>
@@ -846,8 +908,27 @@ If I tell you my daily calorie and protein targets, keep a running total for the
     <div class="card stat"><div class="k">Volume</div><div class="v" id="u-vol" style="font-size:18px"></div></div>
   </div>
   <div class="list" id="u-list"></div>
-  <p class="muted">Saved to your Google Sheet (Workouts and Sets tabs).</p>
+  <p class="muted">Saved to your Google Sheet (Workouts and Sets tabs). Tap ✎ to fix an activity.</p>
   <button class="primary" data-go="home">Done</button>
+</section>
+
+<!-- EDIT A SAVED ACTIVITY -->
+<section id="s-aedit">
+  <div class="row"><button class="icon" id="b-ed-back" aria-label="Back">‹</button><div><div class="muted" id="ed-when"></div><h2 id="ed-name">Edit activity</h2></div></div>
+  <div id="ed-strength" style="display:flex;flex-direction:column;gap:12px">
+    <label>Weight (lb)<input id="ed-load" class="big" type="number" inputmode="decimal"></label>
+    <div class="list" id="ed-sets"></div>
+    <button class="chip" id="b-ed-addset" style="align-self:flex-start">+ Add set</button>
+  </div>
+  <label>Active minutes<input id="ed-min" class="big" type="number" inputmode="decimal"></label>
+  <div id="ed-cardio" style="display:none"></div>
+  <label id="ed-kman-wrap">Watch or machine calories (optional)<input id="ed-kman" class="big" type="number" inputmode="numeric" placeholder="blank = RepLog estimate"></label>
+  <label id="ed-rpe-wrap">How hard it felt (1–10)<select id="ed-rpe" autocomplete="off"><option value="">–</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select></label>
+  <label>Notes (optional)<input id="ed-notes" maxlength="200"></label>
+  <p class="muted" id="ed-hint"></p>
+  <div style="flex:1"></div>
+  <button class="primary" id="b-ed-save">Save changes</button>
+  <button class="ghost" id="b-ed-cancel">Cancel</button>
 </section>
 
 </main>
@@ -890,9 +971,9 @@ function busy(on, text) { $('busy').textContent = text || 'Saving…'; $('busy')
 // ===== Paste your Apps Script web app URL (Deploy > Manage deployments > Web app URL, ends in /exec) =====
 var SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx1D0kaOFwpMEZDDltDE0OxXTaYnYJkYLs3SO_v5PWhAzIgNJRnoVuoVMXP5m9fm1vP4Q/exec';
 
-function call(action, payload) {
+function call(action, payload, ms) {
   if (SCRIPT_URL.indexOf('/exec') < 0) return Promise.reject(new Error('Setup: paste your web app URL into SCRIPT_URL in index.html.'));
-  var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 30000);
+  var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, ms || 30000);
   return fetch(SCRIPT_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // "simple" request: no CORS preflight
@@ -929,9 +1010,20 @@ function metFromLookup(key, v) {
   return best ? best.met : null;
 }
 function unitFor(key) {
+  if (key === 'Elliptical') return 'mph';
   var r = DATA.lookup.find(function (x) { return x.machine === key; });
   return r ? r.unit : '';
 }
+// Elliptical: the Compendium has only moderate (5 MET) and vigorous (9 MET) effort, nothing by level or speed.
+// Estimate from speed (mph) and level (resistance 1-25): about 5 MET at 3 mph level 8, about 9 MET near 5.5 mph level 22.
+// The machine's or watch's calories, entered on the save screen, replace this estimate.
+function ellMet(l, v) {
+  var mph = v > 0 ? v : 3, lv = l > 0 ? Math.min(25, l) : 8;
+  return Math.round(Math.max(3.5, Math.min(10, 2.5 + 0.55 * mph + 0.13 * lv)) * 100) / 100;
+}
+function segMet(key, x) { return key === 'Elliptical' ? ellMet(x.l, x.v) : metFromLookup(key, x.v); }
+function hasLevel(key) { return key === 'Elliptical'; }
+function lvlOf(note) { var m = String(note || '').match(/level (\d+(?:\.\d+)?)/i); return m ? +m[1] : null; }
 // Sled push / pull: a rep is one TRIP (one push down the turf or one pull back), not a step.
 // Trips are not counted in "lb lifted" (volume); the Code.gs leaves volume blank for these.
 // Sled push / pull and tire flip: reps are TRIPS down the turf, not lifts, so they are not added to lb lifted
@@ -940,6 +1032,11 @@ function repWord(m) { return isTrips(m) ? ' trips' : ''; }
 function isStrength(m) { return m.category !== 'Cardio' && m.category !== 'Flexibility'; }
 
 /* ---------- start-up ---------- */
+var APP_VERSION = '2026-12-21a';
+function renderVersion() {
+  var sv = DATA.serverVersion;
+  $('st-version').textContent = 'RepLog version ' + APP_VERSION + ' · script ' + (sv || 'older than 2026-12-21a') + (sv && sv !== APP_VERSION ? ' (update Code.gs)' : '');
+}
 function boot() {
   if (!S.token) { if (S.lastEmail) $('f-user').value = S.lastEmail; show('setup'); return; }
   busy(true, 'Loading…');
@@ -951,6 +1048,9 @@ function boot() {
     DATA.features = o.features || null;
     DATA.food = o.food || null;      // null = Code.gs not yet updated
     DATA.burn = o.burn || {};        // workout kcal per day (2026-12-19a)
+    DATA.photo = o.photo || null;    // 📷 food photo: key saved?, balance (2026-12-21a)
+    DATA.serverVersion = o.version || '';
+    renderPhotoBal(); renderVersion();
     if (o.user) S.name = o.user.full_name;
     save(); renderHome();
     if (S.current && S.current.start && !S.current.end) { renderActive(); show('active'); }
@@ -1142,7 +1242,7 @@ $('b-goal-save').onclick = function () {
   if (editingGoal) p.goal_id = editingGoal.goal_id;
   if (t === 'Strength (load x reps)') {
     var sel = $('gf-machine'); p.unit = 'lb x ' + ($('gf-reps').value || 8);
-    p.notes = sel.value + ' · ' + sel.selectedOptions[0].text;
+    p.notes = sel.value + ' · ' + selText(sel, '');
   }
   if (p.target_value === '') { toast('Enter a target.', true); return; }
   busy(true);
@@ -1240,7 +1340,7 @@ $('ch-list').onclick = function (e) {
         var c = rec ? planItem(m, rec) : Object.assign({}, it, { done: false });
         c.tplText = itemText(it, m);
         c.min = it.min != null ? it.min : null; c.note = it.note || null;          // targets always come from the template
-        c.segs = it.segs && it.segs.length ? it.segs.map(function (x) { return { m: x.m, v: x.v }; }) : null;
+        c.segs = it.segs && it.segs.length ? it.segs.map(segCopy) : null;
         return c;
       }) };
   }
@@ -1267,15 +1367,14 @@ function planItem(m, rec) {
   if (!rec) return it;
   var key = lookupKey(m);
   if (isStrength(m)) { it.load = rec.load; it.reps = rec.reps; it.sets = rec.sets; }
-  if (key === 'Elliptical') it.effort = /vigorous/i.test(rec.note || '') ? '9' : (/moderate/i.test(rec.note || '') ? '5' : null);
-  else if (key) it.setting = n(rec.note);
+  if (key) it.setting = n(rec.note);
+  if (hasLevel(key)) it.lvl = lvlOf(rec.note);
   return it;
 }
 function itemText(it, m) {
   var key = lookupKey(m);
   if (isStrength(m)) return (it.load ? it.load + ' lb · ' : '') + (it.sets || '–') + ' × ' + (it.reps || '–') + repWord(m);
-  if (key === 'Elliptical') return it.effort === '9' ? 'Vigorous effort' : (it.effort === '5' ? 'Moderate effort' : '');
-  if (key) return it.setting != null ? it.setting + ' ' + unitFor(key) : '';
+  if (key) return [it.setting != null ? it.setting + ' ' + unitFor(key) : '', hasLevel(key) && it.lvl != null ? 'level ' + it.lvl : ''].filter(Boolean).join(', ');
   return '';
 }
 // Editable activity list (used by the start review and the template editor).
@@ -1286,7 +1385,7 @@ function itemsHtml(items, opts) {
     var m = machineOf(it.machine_id) || { machine_id: it.machine_id, name: it.machine_id + ' (not in Machines)', category: 'Other' }, key = lookupKey(m), f = '';
     var inp = function (fld, label, v, mode) { return '<label>' + label + '<input type="number" inputmode="' + mode + '" data-i="' + i + '" data-f="' + fld + '" value="' + (v == null ? '' : v) + '"></label>'; };
     if (isStrength(m)) f = inp('load', 'Weight (lb)', it.load, 'decimal') + inp('reps', isTrips(m) ? 'Trips' : 'Reps', it.reps, 'numeric') + inp('sets', 'Sets', it.sets, 'numeric');
-    else if (key === 'Elliptical') f = '<label class="wide">Effort<select data-i="' + i + '" data-f="effort"><option value="5"' + (it.effort !== '9' ? ' selected' : '') + '>Moderate</option><option value="9"' + (it.effort === '9' ? ' selected' : '') + '>Vigorous</option></select></label>';
+    else if (hasLevel(key)) f = inp('setting', 'Speed (mph)', it.setting, 'decimal') + '<label class="two">Level (1–25)<input type="number" inputmode="numeric" data-i="' + i + '" data-f="lvl" value="' + (it.lvl == null ? '' : it.lvl) + '"></label>';
     else if (key) f = '<label class="wide">' + (unitFor(key) === 'mph' ? 'Speed (mph)' : 'Average watts') + '<input type="number" inputmode="decimal" data-i="' + i + '" data-f="setting" value="' + (it.setting == null ? '' : it.setting) + '"></label>';
     var sub = f ? '' : 'Effort rated after you finish';
     if (it.tplText && it.tplText !== itemText(it, m)) sub = 'Template: ' + it.tplText;
@@ -1348,13 +1447,14 @@ $('b-rp-savet').onclick = function () {
 
 /* ---------- templates ---------- */
 function templateById(id) { return (DATA.templates || []).find(function (t) { return t.template_id === id; }) || null; }
-function cloneItems(items) { return items.map(function (it) { return { machine_id: it.machine_id, load: it.load, reps: it.reps, sets: it.sets, setting: it.setting, effort: it.effort,
-  min: it.min != null ? it.min : null, note: it.note || null, segs: it.segs ? it.segs.map(function (x) { return { m: x.m, v: x.v }; }) : null }; }); }
+function segCopy(x) { var o = { m: x.m, v: x.v }; if (x.l != null) o.l = x.l; return o; }
+function cloneItems(items) { return items.map(function (it) { return { machine_id: it.machine_id, load: it.load, reps: it.reps, sets: it.sets, setting: it.setting, lvl: it.lvl != null ? it.lvl : null, effort: it.effort,
+  min: it.min != null ? it.min : null, note: it.note || null, segs: it.segs ? it.segs.map(segCopy) : null }; }); }
 // The template's targets: "25 min · 90 W, damper 4" (+ the interval pattern, if any)
 function segsText(segs, m) {
   if (!segs || !segs.length) return '';
   var key = lookupKey(m), u = key ? unitFor(key) : '';
-  return segs.map(function (x) { return x.m + ' min @ ' + x.v; }).join(', ') + (u ? ' ' + u : '');
+  return segs.map(function (x) { return x.m + ' min @ ' + (x.l != null ? 'L' + x.l + ' ' : '') + x.v; }).join(', ') + (u ? ' ' + u : '');
 }
 function targetText(it, m) {
   return [it.min ? it.min + ' min' : '', it.note || '', m ? segsText(it.segs, m) : ''].filter(Boolean).join(' · ');
@@ -1556,17 +1656,15 @@ function openPlan(m, opts) {
   $('pl-howto').innerHTML = howtoHtml(m);
   var key = lookupKey(m), strength = isStrength(m);
   $('pl-strength').style.display = strength ? 'grid' : 'none';
-  $('pl-cardio').style.display = (key && key !== 'Elliptical') ? 'block' : 'none';
-  $('pl-effort').style.display = key === 'Elliptical' ? 'block' : 'none';
+  $('pl-cardio').style.display = key ? 'block' : 'none';
   S.current.tmin = v.min || null; S.current.tnote = v.note || null;
   $('pl-target').textContent = (v.min || v.note) ? 'Target: ' + [v.min ? v.min + ' min' : '', v.note || ''].filter(Boolean).join(' · ') : '';
   $('pl-target').style.display = (v.min || v.note) ? 'block' : 'none';
-  if (key && key !== 'Elliptical') {
-    S.current.cv = cvFrom(rec, v.setting);
-    if (v.segs && v.segs.length) S.current.cv = { mode: 'int', v: v.setting != null ? v.setting : null, segs: v.segs.map(function (x) { return { m: x.m, v: x.v }; }) };
+  if (key) {
+    S.current.cv = cvFrom(rec, v.setting, v.lvl);
+    if (v.segs && v.segs.length) { var pk = packSegs(v.segs.map(segCopy)); S.current.cv = { mode: 'int', v: v.setting != null ? v.setting : null, l: v.lvl != null ? v.lvl : null, segs: pk.segs, rep: pk.rep }; }
     ivRender('pl-cardio', S.current, key);
   }
-  if (key === 'Elliptical') $('f-effort').value = v.effort || '5';
   $('f-load').value = v.load != null ? v.load : '';
   $('f-reps').value = v.reps != null ? v.reps : 12;
   $('f-sets').value = v.sets != null ? v.sets : 3;
@@ -1586,10 +1684,7 @@ $('b-go').onclick = function () {
   var c = S.current, m = c.machine, key = lookupKey(m);
   c.load = n($('f-load').value); c.reps = n($('f-reps').value); c.sets = n($('f-sets').value);
   c.override = null; c.settingText = '';
-  if (key === 'Elliptical') { c.override = n($('f-effort').value); c.settingText = $('f-effort').selectedOptions[0].text + ' effort'; }
-  else if (key) {
-    var bad = cvApply(c, key); if (bad) { toast(bad, true); return; }
-  }
+  if (key) { var bad = cvApply(c, key); if (bad) { toast(bad, true); return; } }
   if (!isStrength(m)) { c.load = null; c.reps = null; c.sets = null; }
   c.start = new Date().toISOString();
   // work/rest split for strength & bodyweight; cardio and stretching only get pause
@@ -1818,6 +1913,7 @@ function tick() {
   var met = c.override || c.machine.met_default || 0;
   var kcal = DATA.kg ? (c.split ? (met * t.work + REST_MET * t.rest) : met * (t.work + t.rest)) * DATA.kg / 3600 : 0;
   $('a-kcal').textContent = Math.round(kcal) + ' kcal';
+  wsumTick(c, t, kcal);
   var setNo = t.setsDone + 1;
   if (t.ended && !c.end) { finishActive(); return; }
   tickGoal(c, t);
@@ -1836,6 +1932,26 @@ function tick() {
   tickRpe(c, t);
 }
 
+// Live totals for the whole workout: saved activities (kept on this phone as they are saved) + the one running now.
+function workoutDone() {
+  var d = (S.workout && S.workout.done) || {}, o = { k: 0, v: 0, s: 0, a: 0 };
+  Object.keys(d).forEach(function (id) { o.k += d[id].k || 0; o.v += d[id].v || 0; o.s += d[id].s || 0; o.a++; });
+  return o;
+}
+function wsumTick(c, t, kcal) {
+  var w = S.workout, el = $('a-wsum');
+  if (!w || !w.start) { el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  var d = workoutDone(), vol = 0;
+  if (isStrength(c.machine) && !isTrips(c.machine) && c.load) for (var i = 0; i < t.setsDone; i++) vol += c.load * (repsOf(c, i) || 0);
+  var sets = c.split ? t.setsDone : 0;
+  $('ws-start').textContent = new Date(w.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  $('ws-min').textContent = Math.max(0, Math.round((Date.now() - new Date(w.start).getTime()) / 60000));
+  $('ws-kcal').textContent = Math.round(d.k + kcal);
+  $('ws-acts').textContent = d.a + 1;
+  $('ws-sets').textContent = d.s + sets;
+  $('ws-vol').textContent = fmtNum(d.v + vol);
+}
 // The template's target for this activity: minutes counting down to the target, then "reached" with one beep.
 function tickGoal(c, t) {
   var el = $('a-goal');
@@ -1969,74 +2085,106 @@ function keepAwake(on) {
 
 /* ---------- steady speed or intervals (treadmill, bike, rower) ---------- */
 // c.cv = { mode: 'steady' | 'int', v: speed or watts, segs: [{ m: minutes, v: speed or watts }] }
-function cvFrom(rec, setting) {
-  var segs = rec && rec.det && rec.det[0] && rec.det[0].m != null ? rec.det.map(function (x) { return { m: x.m, v: x.v }; }) : null;
-  return { mode: segs && (setting == null || setting === n(rec.note)) ? 'int' : 'steady', v: setting != null ? setting : null, segs: segs };
+// Cardio settings on the plan, save and edit screens. cv = { mode: 'steady'|'int', v: speed or watts, l: level (elliptical),
+//   segs: [{m: minutes, v: speed or watts, l: level}], rep: how many times the intervals repeat (rounds) }
+function cvFrom(rec, setting, lvl) {
+  var segs = rec && rec.det && rec.det[0] && rec.det[0].m != null ? rec.det.map(segCopy) : null, pk = segs ? packSegs(segs) : null;
+  return { mode: segs && (setting == null || setting === n(rec.note)) ? 'int' : 'steady', v: setting != null ? setting : null,
+           l: lvl != null ? lvl : (rec ? lvlOf(rec.note) : null), segs: pk ? pk.segs : null, rep: pk ? pk.rep : 1 };
 }
-function goodSegs(cv) { return (cv.segs || []).filter(function (x) { return x.m > 0 && x.v > 0; }); }
+// [a, b, a, b, a, b] -> segs [a, b] x 3 rounds
+function packSegs(list) {
+  var L = list.length, same = function (x, y) { return x.m === y.m && x.v === y.v && (x.l == null ? null : x.l) === (y.l == null ? null : y.l); };
+  for (var p = 1; p <= L / 2; p++) {
+    if (L % p) continue;
+    var ok = true; for (var i = p; i < L && ok; i++) ok = same(list[i], list[i % p]);
+    if (ok) return { segs: list.slice(0, p), rep: L / p };
+  }
+  return { segs: list, rep: 1 };
+}
+function cvRep(cv) { var r = Math.round(n(cv.rep) || 1); return Math.max(1, Math.min(20, r)); }
+function goodSegs(cv) {
+  var one = (cv.segs || []).filter(function (x) { return x.m > 0 && x.v > 0; }), out = [];
+  for (var k = 0; k < cvRep(cv); k++) one.forEach(function (x) { out.push(segCopy(x)); });
+  return out;
+}
 function ivStats(cv, key) {
-  var t = 0, d = 0, e = 0;
-  goodSegs(cv).forEach(function (x) { t += x.m; d += x.m * x.v; e += x.m * (metFromLookup(key, x.v) || 0); });
-  return { min: t, avg: t ? Math.round(d / t * 10) / 10 : 0, met: t ? Math.round(e / t * 100) / 100 : 0 };
+  var t = 0, d = 0, e = 0, lv = 0, ln = 0;
+  goodSegs(cv).forEach(function (x) { t += x.m; d += x.m * x.v; e += x.m * (segMet(key, x) || 0); if (x.l != null) { lv += x.m * x.l; ln += x.m; } });
+  return { min: t, avg: t ? Math.round(d / t * 10) / 10 : 0, met: t ? Math.round(e / t * 100) / 100 : 0, lvl: ln ? Math.round(lv / ln * 10) / 10 : null };
 }
+function cvWord(key) { return unitFor(key) === 'mph' ? 'speed' : 'watts'; }
 // Fills override (MET), settingText and det from c.cv. Returns a message if something is missing.
 function cvApply(c, key) {
-  var cv = c.cv || {}, u = unitFor(key);
+  var cv = c.cv || {}, u = unitFor(key), lv = hasLevel(key);
   if (cv.mode === 'int') {
-    var half = (cv.segs || []).some(function (x) { return (x.m > 0) !== (x.v > 0); }), s = ivStats(cv, key);
-    if (half || !s.min) return 'Enter minutes and ' + (u === 'mph' ? 'speed' : 'watts') + ' for each interval.';
-    c.override = s.met; c.settingText = s.avg + ' ' + u + ' average (intervals)'; c.det = goodSegs(cv);
+    var half = (cv.segs || []).some(function (x) { return (x.m > 0) !== (x.v > 0); }), s = ivStats(cv, key), r = cvRep(cv);
+    if (half || !s.min) return 'Enter minutes and ' + cvWord(key) + ' for each interval.';
+    c.override = s.met;
+    c.settingText = s.avg + ' ' + u + ' average' + (lv && s.lvl != null ? ', level ' + s.lvl + ' average' : '') + (r > 1 ? ', ' + r + ' rounds' : '') + ' (intervals)';
+    c.det = goodSegs(cv);
   } else {
     if (!(cv.v > 0)) return u === 'mph' ? 'Enter speed (mph).' : 'Enter average watts.';
-    c.override = metFromLookup(key, cv.v); c.settingText = cv.v + ' ' + u; c.det = null;
+    c.override = lv ? ellMet(cv.l, cv.v) : metFromLookup(key, cv.v);
+    c.settingText = cv.v + ' ' + u + (lv && cv.l > 0 ? ', level ' + cv.l : ''); c.det = null;
   }
   return '';
 }
 function ivSummary(c, key) {
-  var s = ivStats(c.cv, key), u = unitFor(key);
-  var t = s.min ? Math.round(s.min * 100) / 100 + ' min · average ' + s.avg + ' ' + u + '. Calories use the effort of each interval.' : 'Enter minutes and ' + (u === 'mph' ? 'speed' : 'watts') + ' for each interval.';
-  if (c.end && s.min) {
+  var s = ivStats(c.cv, key), u = unitFor(key), r = cvRep(c.cv);
+  var t = s.min ? (r > 1 ? r + ' rounds · ' : '') + Math.round(s.min * 100) / 100 + ' min · average ' + s.avg + ' ' + u + (s.lvl != null ? ' · level ' + s.lvl : '') + '. Calories use the effort of each interval.' : 'Enter minutes and ' + cvWord(key) + ' for each interval.';
+  if (c.end && s.min && !c.isEdit) {
     var rec = ((c.work || 0) + (c.rest || 0)) / 60;
     if (Math.abs(rec - s.min) >= 1) t += ' The timer recorded ' + clock(rec * 60) + '; calories use the timer, spread over your intervals.';
   }
   return t;
 }
 function ivRender(box, c, key) {
-  var cv = c.cv, u = unitFor(key), name = u === 'mph' ? 'Speed (mph)' : 'Watts', h;
+  var cv = c.cv, u = unitFor(key), name = u === 'mph' ? 'Speed (mph)' : 'Watts', lv = hasLevel(key), h;
+  var num = function (attr, i, v, mode) { return '<input type="number" inputmode="' + (mode || 'decimal') + '" data-iv="' + attr + '"' + (i != null ? ' data-i="' + i + '"' : '') + ' value="' + (v == null ? '' : v) + '">'; };
   h = '<div class="chips" style="margin:0 0 10px"><button class="chip' + (cv.mode === 'int' ? '' : ' on') + '" data-ivm="steady">Steady</button><button class="chip' + (cv.mode === 'int' ? ' on' : '') + '" data-ivm="int">Intervals</button></div>';
-  if (cv.mode !== 'int') h += '<label>' + (u === 'mph' ? 'Speed (mph)' : 'Average watts') + '<input class="big" type="number" inputmode="decimal" data-iv="v" value="' + (cv.v == null ? '' : cv.v) + '"></label>';
-  else {
+  if (cv.mode !== 'int') {
+    var sp = '<label>' + (u === 'mph' ? 'Speed (mph)' : 'Average watts') + '<input class="big" type="number" inputmode="decimal" data-iv="v" value="' + (cv.v == null ? '' : cv.v) + '"></label>';
+    h += lv ? '<div class="grid2">' + sp + '<label>Level (1–25)<input class="big" type="number" inputmode="numeric" data-iv="sl" value="' + (cv.l == null ? '' : cv.l) + '"></label></div>' : sp;
+  } else {
     h += '<div class="list">' + cv.segs.map(function (x, i) {
-      return '<div class="srow"><div class="f iv"><span class="sn">' + (i + 1) + '</span><label>Minutes<input type="number" inputmode="decimal" data-iv="m" data-i="' + i + '" value="' + (x.m == null ? '' : x.m) + '"></label><label>' + name +
-        '<input type="number" inputmode="decimal" data-iv="s" data-i="' + i + '" value="' + (x.v == null ? '' : x.v) + '"></label><button class="mini" data-ivx="' + i + '" aria-label="Remove interval">✕</button></div></div>';
-    }).join('') + '</div><button class="chip" data-iva="1" style="margin-top:10px">+ Add interval</button><p class="muted" data-ivt="1" style="margin-top:10px"></p>';
+      return '<div class="srow"><div class="f iv' + (lv ? ' lv' : '') + '"><span class="sn">' + (i + 1) + '</span><label>Minutes' + num('m', i, x.m) + '</label>' +
+        (lv ? '<label>Level' + num('l', i, x.l, 'numeric') + '</label>' : '') + '<label>' + (lv ? 'mph' : name) + num('s', i, x.v) + '</label>' +
+        '<button class="mini" data-ivx="' + i + '" aria-label="Remove interval">✕</button></div></div>';
+    }).join('') + '</div><div class="row between" style="margin-top:10px"><button class="chip" data-iva="1" style="margin:0">+ Add interval</button>' +
+      '<label class="rep">Repeat ×' + num('rep', null, cvRep(cv), 'numeric') + '</label></div><p class="muted" data-ivt="1" style="margin-top:10px"></p>';
   }
   $(box).innerHTML = h;
   var p = $(box).querySelector('[data-ivt]'); if (p) p.textContent = ivSummary(c, key);
 }
-['pl-cardio', 'l-cardio'].forEach(function (box) {
+// which object each cardio box edits: the running activity, or the activity being edited
+var IV_OF = { 'pl-cardio': function () { return S.current; }, 'l-cardio': function () { return S.current; }, 'ed-cardio': function () { return ED; } };
+Object.keys(IV_OF).forEach(function (box) {
   $(box).addEventListener('input', function (e) {
-    var c = S.current, f = e.target.getAttribute('data-iv'); if (!c || !c.cv || !f) return;
+    var c = IV_OF[box](), f = e.target.getAttribute('data-iv'); if (!c || !c.cv || !f) return;
     var v = n(e.target.value), i = +e.target.getAttribute('data-i');
-    if (f === 'v') c.cv.v = v; else if (f === 'm') c.cv.segs[i].m = v; else c.cv.segs[i].v = v;
+    if (f === 'v') c.cv.v = v; else if (f === 'sl') c.cv.l = v; else if (f === 'rep') c.cv.rep = v; else if (f === 'm') c.cv.segs[i].m = v; else if (f === 'l') c.cv.segs[i].l = v; else c.cv.segs[i].v = v;
     save(); var p = $(box).querySelector('[data-ivt]'); if (p) p.textContent = ivSummary(c, lookupKey(c.machine));
+    if (box === 'l-cardio') kmanHint();
   });
   $(box).addEventListener('click', function (e) {
-    var c = S.current, b = e.target.closest('button'); if (!c || !c.cv || !b) return;
-    var cv = c.cv, md = b.getAttribute('data-ivm'), x = b.getAttribute('data-ivx');
-    if (md) { cv.mode = md; if (md === 'int' && !(cv.segs && cv.segs.length)) cv.segs = [{ m: null, v: cv.v }, { m: null, v: null }]; }
-    else if (x != null) { cv.segs.splice(+x, 1); if (!cv.segs.length) cv.segs.push({ m: null, v: null }); }
-    else if (b.getAttribute('data-iva')) cv.segs.push({ m: null, v: null });
+    var c = IV_OF[box](), b = e.target.closest('button'); if (!c || !c.cv || !b) return;
+    var cv = c.cv, md = b.getAttribute('data-ivm'), x = b.getAttribute('data-ivx'), lv = hasLevel(lookupKey(c.machine));
+    var blank = function (v) { var o = { m: null, v: v == null ? null : v }; if (lv) o.l = cv.l != null ? cv.l : null; return o; };
+    if (md) { cv.mode = md; if (md === 'int' && !(cv.segs && cv.segs.length)) { cv.segs = [blank(cv.v), blank(null)]; cv.rep = 1; } }
+    else if (x != null) { cv.segs.splice(+x, 1); if (!cv.segs.length) cv.segs.push(blank(null)); }
+    else if (b.getAttribute('data-iva')) cv.segs.push(blank(null));
     else return;
     save(); ivRender(box, c, lookupKey(c.machine));
   });
 });
 // While running: which interval you should be in now
 function ivNow(c, sec) {
-  var g = goodSegs(c.cv), u = unitFor(lookupKey(c.machine)), t = 0;
+  var g = goodSegs(c.cv), u = unitFor(lookupKey(c.machine)), t = 0, r = cvRep(c.cv), per = g.length / r;
+  var st = function (x) { return (x.l != null ? 'L' + x.l + ' · ' : '') + x.v + ' ' + u; };
   for (var i = 0; i < g.length; i++) {
     t += g[i].m * 60;
-    if (sec < t) return 'Now ' + g[i].v + ' ' + u + ' · ' + clock(Math.ceil(t - sec)) + ' left' + (g[i + 1] ? ' · next ' + g[i + 1].v + ' ' + u : ' · last interval');
+    if (sec < t) return (r > 1 ? 'Round ' + (Math.floor(i / per) + 1) + '/' + r + ' · ' : '') + 'Now ' + st(g[i]) + ' · ' + clock(Math.ceil(t - sec)) + ' left' + (g[i + 1] ? ' · next ' + st(g[i + 1]) : ' · last interval');
   }
   return 'All intervals done';
 }
@@ -2070,18 +2218,29 @@ function renderLog() {
   if (strength && !c.det) c.det = detFromTimer(c, replay(c, 0));   // an activity that ended before the app was updated
   $('l-strength').style.display = strength ? 'flex' : 'none';
   if (strength) { $('f-lload').value = c.load != null ? c.load : ''; renderLogSets(); }
-  if (key && key !== 'Elliptical' && !c.cv) c.cv = cvFrom(null, n(c.settingText));
+  if (key && !c.cv) c.cv = cvFrom(null, n(c.settingText), lvlOf(c.settingText));
   $('l-cardio').style.display = c.cv && key ? 'block' : 'none';
   if (c.cv && key) ivRender('l-cardio', c, key);
-  $('l-effort-wrap').style.display = key === 'Elliptical' ? 'flex' : 'none';
-  if (key === 'Elliptical') $('f-leffort').value = String(c.override || 5);
+  var cardio = !strength && (m.category === 'Cardio' || !!key);
+  $('l-kman-wrap').style.display = cardio ? 'flex' : 'none';
+  $('f-lkman').value = c.kman != null ? c.kman : '';
+  if (cardio) kmanHint();
   $('l-rpe-wrap').style.display = c.override ? 'none' : 'flex';
   $('l-rpe-wrap').classList.remove('need');
   rpeRender();
   $('f-notes').value = '';
 }
 $('f-lload').oninput = function () { if (S.current) { S.current.load = n(this.value); save(); } };
-$('f-leffort').onchange = function () { var c = S.current; if (c) { c.override = n(this.value); c.settingText = this.selectedOptions[0].text + ' effort'; save(); } };
+// The watch's (Active) or the machine's calories replace the MET estimate for this activity.
+function estKcal(c, met) { return DATA.kg && met ? Math.round(met * ((c.work || 0) + (c.rest || 0)) * DATA.kg / 3600) : null; }
+function kmanHint() {
+  var c = S.current; if (!c) return;
+  var key = lookupKey(c.machine), met = c.override || c.machine.met_default;
+  if (key && c.cv) { var tmp = { cv: c.cv }; if (!cvApply(tmp, key)) met = tmp.override; }
+  var e = estKcal(c, met);
+  $('l-kman-hint').textContent = (e > 0 ? 'RepLog estimate: about ' + e + ' kcal. ' : '') + 'On an Apple Watch, use Active calories (not Total). Leave blank to use the estimate.';
+}
+$('f-lkman').oninput = function () { var c = S.current; if (c) { var v = n(this.value); c.kman = v > 0 ? Math.round(v) : null; save(); } };
 
 /* ---------- sets on the end screen ---------- */
 // c.det = [{ r: reps, w: lifting seconds, x: resting seconds after the set }]; w and x are null when the sets were not timed.
@@ -2172,7 +2331,11 @@ function setsText(sets, reps, det, by) {
   if (l && l.some(function (x) { return x !== l[0]; })) return l.join(', ');
   return (sets || '–') + ' ' + (by || '×') + ' ' + (l ? l[0] : (reps || '–'));
 }
-function segText(det, unit) { return det && det[0] && det[0].m != null ? det.map(function (x) { return x.m + ' min @ ' + x.v; }).join(', ') + (unit ? ' ' + unit : '') : ''; }
+function segText(det, unit) {
+  if (!(det && det[0] && det[0].m != null)) return '';
+  var pk = packSegs(det), one = pk.segs.map(function (x) { return x.m + ' min @ ' + (x.l != null ? 'L' + x.l + ' ' : '') + x.v; }).join(', ') + (unit ? ' ' + unit : '');
+  return pk.rep > 1 ? pk.rep + ' × (' + one + ')' : one;
+}
 function recText(rec, m) {
   if (isStrength(m)) return (rec.load ? rec.load + ' lb · ' : '') + setsText(rec.sets, rec.reps, rec.det) + repWord(m);
   return segText(rec.det, unitFor(lookupKey(m))) || itemText(planItem(m, rec), m);
@@ -2181,7 +2344,7 @@ function recText(rec, m) {
 function saveSet(next) {
   var c = S.current, m = c.machine, st = isStrength(m), key = lookupKey(m);
   if (c.cv && key) { var bad = cvApply(c, key); if (bad) { toast(bad, true); return; } }
-  if (!c.override && c.rpe == null && !c.rpeSkip) {
+  if (!c.override && !c.kman && c.rpe == null && !c.rpeSkip) {
     $('l-rpe-wrap').classList.add('need'); $('l-rpe-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
     toast('Tap how hard it felt (1–10), or Skip.', true); return;
   }
@@ -2198,6 +2361,7 @@ function saveSet(next) {
     rest_min: tm ? Math.round(detSum(det, 'x') / 60 * 100) / 100 : '',
     set_details: clean ? JSON.stringify(clean) : '',
     pause_min: (c.pause || 0) >= 1 ? Math.round(c.pause / 60 * 100) / 100 : '',
+    kcal_manual: !st && c.kman > 0 ? c.kman : '',
     client_id: c.aid || (c.aid = rid('a'))   // same id on every retry, so the Sheet keeps one row
   };
   busy(true);
@@ -2212,6 +2376,8 @@ function saveSet(next) {
   }).then(function (o) {
     busy(false);
     S.workout.count = (S.workout.count || 0) + 1;
+    S.workout.done = S.workout.done || {};
+    S.workout.done[o.set_id || c.aid] = { k: typeof o.kcal === 'number' ? o.kcal : 0, v: typeof o.volume_lb === 'number' ? o.volume_lb : 0, s: st && det ? det.length : 0 };
     if (typeof o.kcal === 'number') { var bd = ds(new Date()); DATA.burn = DATA.burn || {}; DATA.burn[bd] = (DATA.burn[bd] || 0) + o.kcal; }
     S.last = { machine: m, load: c.load }; DATA.hist = null;
     // remember what was just done, so the next pick of this machine starts from it
@@ -2271,11 +2437,7 @@ function finishWorkout() {
     $('u-min').textContent = fmtNum(w.duration_min) + ' min';
     $('u-count').textContent = sets.length;
     $('u-vol').textContent = w.total_volume_lb ? fmtNum(w.total_volume_lb) + ' lb' : '–';
-    $('u-list').innerHTML = sets.map(function (s) {
-      var d = s.load_lb ? s.load_lb + ' lb · ' + setsText(s.sets, s.reps, s.det) : '';
-      var mins = typeof s.duration_min === 'number' ? Math.floor(s.duration_min) + ':' + String(Math.round((s.duration_min % 1) * 60)).padStart(2, '0') : '';
-      return '<div class="item"><span>' + esc(s.machine) + '<small>' + esc([d, mins].filter(Boolean).join(' · ')) + '</small></span><b>' + (typeof s.kcal === 'number' ? s.kcal : '–') + ' kcal</b></div>';
-    }).join('') || '<div class="item"><span class="muted">No activities logged</span></div>';
+    U_SETS = sets; renderSummaryList();
     renderMissingRpe(sets);
     S.workout = null; S.current = null; S.pickFor = null; DATA.hist = null; save();
     call('week', { user_id: S.user_id }).then(function (r) { DATA.week = r.week; renderHome(); refreshGoals(); }).catch(function () {});
@@ -2288,6 +2450,115 @@ function finishWorkout() {
     toast(e.message, true);
   });
 }
+
+var U_SETS = [];
+function renderSummaryList() {
+  $('u-list').innerHTML = U_SETS.map(function (s) {
+    var d = s.load_lb ? s.load_lb + ' lb · ' + setsText(s.sets, s.reps, s.det) : '';
+    var mins = typeof s.duration_min === 'number' ? Math.floor(s.duration_min) + ':' + String(Math.round((s.duration_min % 1) * 60)).padStart(2, '0') : '';
+    return '<div class="item"><span class="grow">' + esc(s.machine) + '<small>' + esc([d, mins].filter(Boolean).join(' · ')) + '</small></span><b>' + (typeof s.kcal === 'number' ? Math.round(s.kcal * 10) / 10 : '–') + ' kcal</b>' +
+      (s.set_id ? '<button class="edbtn" data-edit="' + esc(s.set_id) + '" aria-label="Edit">✎</button>' : '') + '</div>';
+  }).join('') || '<div class="item"><span class="muted">No activities logged</span></div>';
+}
+$('u-list').addEventListener('click', function (e) { var b = e.target.closest('[data-edit]'); if (b) openEdit(b.getAttribute('data-edit'), 'summary'); });
+
+/* ---------- edit an activity after it was saved ---------- */
+// Weight, reps per set, minutes, speed / level / intervals, watch calories, effort and notes. kcal and volume are recalculated by the Sheet.
+var ED = null;
+function openEdit(id, from) {
+  busy(true, 'Loading…');
+  call('getActivity', { set_id: id }).then(function (o) {
+    busy(false);
+    var a = o.activity, m = machineOf(a.machine_id) || machineById(a.machine_id), key = lookupKey(m), st = isStrength(m);
+    var parts = String(a.notes || '').split(' · '), setting = '';
+    if (key && parts.length && (n(parts[0]) != null || /effort|interval/i.test(parts[0]))) setting = parts.shift();
+    ED = { id: id, from: from, a: a, machine: m, isEdit: true, notes: parts.join(' · '), kman: a.kcal_manual || null, rpe: a.rpe || null };
+    if (st) {
+      var det = a.det && a.det.some(function (x) { return x.r != null || x.w != null; }) ? a.det.map(function (x) { return Object.assign({}, x); }) : null;
+      if (!det) { det = []; for (var i = 0; i < Math.max(1, Math.min(30, a.sets || 1)); i++) det.push({ r: a.reps != null ? a.reps : null }); }
+      ED.det = det; ED.load = a.load;
+    }
+    if (key) ED.cv = cvFrom({ det: a.det, note: setting }, n(setting), lvlOf(setting));
+    renderEdit(); show('aedit'); window.scrollTo(0, 0);
+  }).catch(function (e) { busy(false); toast(e.message, true); });
+}
+function renderEdit() {
+  var E = ED, a = E.a, m = E.machine, key = lookupKey(m), st = isStrength(m), cardio = !st && (m.category === 'Cardio' || !!key);
+  $('ed-name').textContent = m.name;
+  $('ed-when').textContent = 'Edit · ' + (a.start ? new Date(a.start).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : a.d || '');
+  $('ed-strength').style.display = st ? 'flex' : 'none';
+  if (st) { $('ed-load').value = E.load != null ? E.load : ''; renderEditSets(); }
+  $('ed-min').value = a.min != null ? Math.round(a.min * 100) / 100 : '';
+  $('ed-cardio').style.display = key ? 'block' : 'none';
+  if (key) ivRender('ed-cardio', E, key);
+  $('ed-kman-wrap').style.display = cardio ? 'flex' : 'none';
+  $('ed-kman').value = E.kman || '';
+  $('ed-rpe-wrap').style.display = key ? 'none' : 'flex';
+  $('ed-rpe').value = E.rpe ? String(E.rpe) : '';
+  $('ed-notes').value = E.notes || '';
+  $('ed-hint').textContent = 'Now ' + (a.kcal != null ? Math.round(a.kcal * 10) / 10 + ' kcal' : '– kcal') + (a.vol ? ' · ' + fmtNum(a.vol) + ' lb lifted' : '') + '. Calories and volume are worked out again when you save.' +
+    (st && timed(E.det) ? ' Lifting and resting times stay as recorded.' : '');
+}
+function renderEditSets() {
+  var word = isTrips(ED.machine) ? 'Trips' : 'Reps', one = ED.det.length === 1;
+  $('ed-sets').innerHTML = ED.det.map(function (x, i) {
+    return '<div class="srow"><div class="f nt"><span class="sn">Set ' + (i + 1) + '</span><label>' + word + '<input type="number" inputmode="numeric" data-er="' + i + '" value="' + (x.r == null ? '' : x.r) + '"></label>' +
+      '<button class="mini" data-ex="' + i + '" aria-label="Remove set ' + (i + 1) + '"' + (one ? ' disabled' : '') + '>✕</button></div></div>';
+  }).join('');
+}
+$('ed-sets').addEventListener('input', function (e) { var i = e.target.getAttribute('data-er'); if (ED && i != null) { var v = n(e.target.value); ED.det[+i].r = v == null ? null : Math.max(0, v); } });
+$('ed-sets').addEventListener('click', function (e) { var b = e.target.closest('[data-ex]'); if (!ED || !b || b.disabled) return; dropSet(ED.det, +b.getAttribute('data-ex')); renderEditSets(); });
+$('b-ed-addset').onclick = function () { if (!ED) return; var l = ED.det[ED.det.length - 1]; ED.det.push({ r: l ? l.r : null }); renderEditSets(); };
+$('ed-load').oninput = function () { if (ED) ED.load = n(this.value); };
+$('ed-kman').oninput = function () { if (ED) { var v = n(this.value); ED.kman = v > 0 ? Math.round(v) : null; } };
+function leaveEdit() {
+  var E = ED; ED = null;
+  if (E && E.from === 'summary') { show('summary'); return; }
+  if (E && E.from === 'reports') { openReports(R.tab, R.from); return; }
+  show('home');
+}
+$('b-ed-back').onclick = leaveEdit;
+$('b-ed-cancel').onclick = leaveEdit;
+$('b-ed-save').onclick = function () {
+  var E = ED; if (!E) return;
+  var m = E.machine, key = lookupKey(m), st = isStrength(m), a = E.a;
+  var p = { set_id: E.id }, mins = n($('ed-min').value), note = $('ed-notes').value.trim();
+  if (mins != null && (a.min == null || Math.abs(mins - a.min) >= 0.01)) { if (!(mins > 0 && mins < 600)) { toast('Enter the active minutes (more than 0).', true); return; } p.min = mins; }
+  if (st) {
+    if (E.det.some(function (x) { return x.r == null; })) { toast('Enter the reps for each set, or remove the set.', true); return; }
+    var clean = E.det.map(function (s) { var o = {}; Object.keys(s).forEach(function (k) { if (s[k] != null) o[k] = s[k]; }); return o; });
+    p.load_lb = E.load != null ? E.load : ''; p.set_details = JSON.stringify(clean); p.reps = usualReps(E.det); p.sets = E.det.length;
+    p.rpe = n($('ed-rpe').value) || ''; p.notes = note;
+  } else if (key) {
+    var bad = cvApply(E, key); if (bad) { toast(bad, true); return; }
+    p.met_override = E.override; p.set_details = E.det ? JSON.stringify(E.det) : ''; p.notes = [E.settingText, note].filter(Boolean).join(' · ');
+    p.kcal_manual = E.kman || '';
+  } else {
+    p.rpe = n($('ed-rpe').value) || ''; p.notes = note; p.kcal_manual = E.kman || '';
+  }
+  busy(true);
+  call('editActivity', p).then(function (o) {
+    busy(false);
+    toast(m.name + ' updated: ' + (typeof o.kcal === 'number' ? Math.round(o.kcal * 10) / 10 + ' kcal' : 'saved') + (o.volume_lb ? ' · ' + fmtNum(o.volume_lb) + ' lb' : ''));
+    DATA.hist = null;
+    if (S.workout && S.workout.done && S.workout.done[E.id]) { S.workout.done[E.id] = { k: typeof o.kcal === 'number' ? o.kcal : 0, v: typeof o.volume_lb === 'number' ? o.volume_lb : 0, s: st ? E.det.length : 0 }; save(); }
+    // the next session starts from the last one, so keep the phone's copy of it in step
+    var lb = DATA.recent && DATA.recent.lastByMachine, rec = lb && lb[m.machine_id];
+    if (rec && a.d && rec.d <= a.d) {
+      if (st) { rec.load = p.load_lb === '' ? null : p.load_lb; rec.reps = p.reps; rec.sets = p.sets; rec.det = JSON.parse(p.set_details); }
+      else if (key) { rec.note = E.settingText; rec.det = E.det || null; }
+    }
+    if (E.from === 'summary') {
+      var u = U_SETS.find(function (x) { return x.set_id === E.id; });
+      if (u) { u.kcal = o.kcal; u.duration_min = o.duration_min; u.volume_lb = o.volume_lb; if (st) { u.load_lb = p.load_lb; u.reps = p.reps; u.sets = p.sets; u.det = JSON.parse(p.set_details); } }
+      $('u-kcal').textContent = fmtNum(U_SETS.reduce(function (t, x) { return t + (typeof x.kcal === 'number' ? x.kcal : 0); }, 0));
+      var vol = U_SETS.reduce(function (t, x) { return t + (typeof x.volume_lb === 'number' ? x.volume_lb : 0); }, 0);
+      $('u-vol').textContent = vol ? fmtNum(vol) + ' lb' : '–';
+      renderSummaryList();
+    }
+    leaveEdit();
+  }).catch(function (e) { busy(false); toast(e.message, true); });
+};
 
 /* ---------- cancel / discard ---------- */
 function ask(title, text, yesLabel, onYes) {
@@ -2513,13 +2784,17 @@ function fillMachineFilter() {
 $('rf-cat').addEventListener('change', function () { fillMachineFilter(); R.sel = null; renderReports(); });
 
 /* open / tabs */
+// iPhone Safari can restore a select with nothing chosen (selectedIndex -1) after an update; selectedOptions[0] is then undefined.
+function fixSelect(id, def) { var el = $(id); if (el && (el.selectedIndex < 0 || !el.options[el.selectedIndex])) el.value = def; if (el && el.selectedIndex < 0 && el.options.length) el.selectedIndex = 0; }
+function selText(el, def) { el = typeof el === 'string' ? $(el) : el; var o = el && el.selectedIndex >= 0 ? el.options[el.selectedIndex] : null; return o ? o.text : def; }
+function fixReportSelects() { fixSelect('rf-period', 'week'); fixSelect('rf-group', 'day'); ['rf-cat', 'rf-muscle', 'rf-machine'].forEach(function (id) { fixSelect(id, ''); }); }
 function openReports(tab, from) {
   R.from = from || screen; R.tab = tab || R.tab;
   if (!R.metric) R.metric = 'kcal';
   busy(true, 'Loading reports…');
   call('history', {}).then(function (o) {
     busy(false); DATA.hist = o; if (o.goals) DATA.goals = o.goals;
-    fillReportFilters(); renderReports(); show('reports'); window.scrollTo(0, 0);
+    fillReportFilters(); fixReportSelects(); renderReports(); show('reports'); window.scrollTo(0, 0);
   }).catch(function (e) { busy(false); toast(e.message, true); });
 }
 $('r-tabs').onclick = function (e) { var b = e.target.closest('[data-rt]'); if (!b) return; R.tab = b.getAttribute('data-rt'); renderReports(); };
@@ -2529,6 +2804,7 @@ $('b-reports-back').onclick = function () { if (R.from === 'pick') renderPick();
 $('b-r-refresh').onclick = function () { openReports(R.tab, R.from); };
 
 function renderReports() {
+  fixReportSelects();
   document.querySelectorAll('#r-tabs button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-rt') === R.tab); });
   var t = R.tab;
   $('r-filters').style.display = t === 'live' ? 'none' : 'flex';
@@ -2561,7 +2837,7 @@ function renderLiveReport() {
        kpi('Volume lb', fmtNum(tot.vol)) + kpi('Lifting min', Math.round(tot.work + (run ? run.work / 60 : 0))) + kpi('Resting min', Math.round(tot.rest + (run ? run.rest / 60 : 0))) + '</div>';
   var rows = list.map(function (s) {
     var m = machineById(s.m);
-    return '<div class="item"><span class="grow">' + esc(m.name) + '<small>' + esc([s.load ? s.load + ' lb · ' + setsText(s.sets, s.reps, s.det) : '', s.min != null ? Math.round(s.min * 10) / 10 + ' min' : ''].filter(Boolean).join(' · ')) + '</small></span><b>' + (s.kcal != null ? Math.round(s.kcal) : '–') + ' kcal</b></div>';
+    return '<div class="item"><span class="grow">' + esc(m.name) + '<small>' + esc([s.load ? s.load + ' lb · ' + setsText(s.sets, s.reps, s.det) : '', s.min != null ? Math.round(s.min * 10) / 10 + ' min' : ''].filter(Boolean).join(' · ')) + '</small></span><b>' + (s.kcal != null ? Math.round(s.kcal) : '–') + ' kcal</b>' + editBtn(s) + '</div>';
   });
   if (run) rows.push('<div class="item"><span class="grow">' + esc(run.name) + ' <span class="acc">· running now</span><small>' + run.sets + ' sets done · ' + clock(run.work + run.rest) + ' active</small></span><b>~' + Math.round(run.kcal) + ' kcal</b></div>');
   h += '<div class="list">' + (rows.join('') || '<div class="item"><span class="muted">Nothing saved yet in this workout</span></div>') + '</div>';
@@ -2572,6 +2848,8 @@ function renderLiveReport() {
     (run ? '\n- ' + run.name + ' (still running): ' + run.sets + ' sets so far' : '');
   return h;
 }
+function editBtn(s) { return s && s.id ? '<button class="edbtn" data-edit="' + esc(s.id) + '" aria-label="Edit activity">✎ Edit</button>' : ''; }
+$('r-body').addEventListener('click', function (e) { var b = e.target.closest('[data-edit]'); if (b) { e.preventDefault(); openEdit(b.getAttribute('data-edit'), 'reports'); } });
 function kpi(k, v, d) { return '<div class="kpi"><div class="k">' + k + '</div><div class="v">' + v + '</div>' + (d ? '<div class="d">' + d + '</div>' : '') + '</div>'; }
 
 /* --- Stats --- */
@@ -2598,15 +2876,15 @@ function renderStatsReport() {
   var cur = agg.map(function (a) { return a[metric]; }), prev = prevAgg && prevAgg.map(function (a) { return a[metric]; });
   var unit = METRICS[metric].unit;
   var tips = labels.map(function (l, i) { return l + ': ' + fmtV(cur[i], metric) + (unit ? ' ' + unit : '') + (prev ? ' · previous ' + fmtV(prev[i], metric) : ''); });
-  h += '<div class="card"><div class="row between"><h3 style="margin:0;font-size:16px">' + METRICS[metric].name + ' by ' + $('rf-group').selectedOptions[0].text.toLowerCase() + '</h3></div>' +
+  h += '<div class="card"><div class="row between"><h3 style="margin:0;font-size:16px">' + METRICS[metric].name + ' by ' + selText('rf-group', 'Day').toLowerCase() + '</h3></div>' +
        '<div class="chips">' + Object.keys(METRICS).map(function (k) { return '<button class="chip"' + (k === metric ? ' style="border-color:var(--acc);color:var(--text)"' : '') + ' data-metric="' + k + '">' + METRICS[k].name + '</button>'; }).join('') + '</div>' +
        barChart('ch-stats', labels, cur, prev, tips) + '</div>';
-  h += '<div class="card" style="padding:10px 12px"><table class="tbl"><tr><th>' + esc($('rf-group').selectedOptions[0].text) + '</th><th>Wkts</th><th>Min</th><th>kcal</th><th>Vol lb</th></tr>' +
+  h += '<div class="card" style="padding:10px 12px"><table class="tbl"><tr><th>' + esc(selText('rf-group', 'Day')) + '</th><th>Wkts</th><th>Min</th><th>kcal</th><th>Vol lb</th></tr>' +
        agg.map(function (a, i) { return a.acts ? '<tr><td>' + esc(labels[i]) + '</td><td>' + a.workouts + '</td><td>' + Math.round(a.min) + '</td><td>' + Math.round(a.kcal) + '</td><td>' + fmtNum(a.vol) + '</td></tr>' : ''; }).join('') + '</table></div>';
   R.text = 'RepLog stats — ' + PERIOD_NAMES[$('rf-period').value] + ' (' + r.a + ' to ' + r.b + ')' + filterText() + '\n' +
     'Totals: ' + tot.workouts + ' workouts, ' + tot.acts + ' activities, ' + Math.round(tot.min) + ' active min, ' + Math.round(tot.kcal) + ' kcal, volume ' + Math.round(tot.vol) + ' lb' +
     (cmp ? '\nPrevious period (' + r.pa + ' to ' + r.pb + '): ' + pt.workouts + ' workouts, ' + pt.acts + ' activities, ' + Math.round(pt.min) + ' min, ' + Math.round(pt.kcal) + ' kcal, volume ' + Math.round(pt.vol) + ' lb' : '') +
-    '\nBy ' + $('rf-group').selectedOptions[0].text.toLowerCase() + ':\n' +
+    '\nBy ' + selText('rf-group', 'Day').toLowerCase() + ':\n' +
     agg.map(function (a, i) { return a.acts ? '- ' + labels[i] + ': ' + a.workouts + ' workouts, ' + Math.round(a.min) + ' min, ' + Math.round(a.kcal) + ' kcal, ' + Math.round(a.vol) + ' lb' : ''; }).filter(Boolean).join('\n');
   return h;
 }
@@ -2737,7 +3015,7 @@ function renderDetailReport() {
       var ps = perSet([s]), sg = segText(s.det, unitFor(lookupKey(a.m))); if (ps) times += '<br>Per set: ' + esc(perSetText(ps)); if (sg) times += '<br>Intervals: ' + esc(sg);
       if (timed(s.det)) times += '<br>' + s.det.map(function (q, i) { return 'Set ' + (i + 1) + ': ' + clock(q.w || 0) + ' lift' + (q.x ? ', ' + clock(q.x) + ' rest' : ''); }).join('<br>');
       var when = g === 'session' ? (s.t ? new Date(s.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') : shortDate(s.d) + (s.t ? ' ' + new Date(s.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
-      return '<div class="tact"><div class="top"><span>' + esc(a.m.name) + '</span><span>' + Math.round(a.kcal) + ' kcal</span></div><div class="sub">' + esc(when) + (bits.length ? ' · ' + esc(bits.join(' · ')) : '') + '<br>' + times + '</div></div>';
+      return '<div class="tact"><div class="top"><span>' + esc(a.m.name) + '</span><span>' + Math.round(a.kcal) + ' kcal' + editBtn(s) + '</span></div><div class="sub">' + esc(when) + (bits.length ? ' · ' + esc(bits.join(' · ')) : '') + '<br>' + times + '</div></div>';
     }).join('');
     return '<details class="card bk"' + (idx === 0 && g === 'session' ? ' open' : '') + '>' + head + rows + '</details>';
   }).join('');
@@ -3158,6 +3436,115 @@ $('b-fp-add').onclick = function () {
     toast(o.added + ' added' + (o.skipped ? ', ' + o.skipped + ' already there' : '') + (o.errors && o.errors.length ? ', ' + o.errors.length + ' with problems' : ''), !!(o.errors && o.errors.length));
   }).catch(function (e) { busy(false); toast(e.message, true); });
 };
+/* ---------- 📷 food photo (Claude API, the user's own key, called from the script) ---------- */
+var PH = { img: null, rows: [] };
+function money(x) { return '$' + (Math.round(x * 100) / 100).toFixed(2); }
+function photoLine(p) {
+  if (!p || !p.key) return 'Set up the 📷 button in Settings › Food photo.';
+  if (p.nocredit) return 'No credits left. Top up at console.anthropic.com, then set the balance in Settings › Food photo.';
+  if (p.credit == null) return 'Key saved · set your balance in Settings › Food photo.';
+  var left = Math.max(0, p.credit - p.spent), avg = p.n ? p.spent / p.n : 0.02;
+  return money(left) + ' left · about ' + Math.floor(left / Math.max(avg, 0.005)) + ' photos' + (p.n ? ' · ' + p.n + ' used, avg ' + (Math.round(avg * 1000) / 10) + '¢' : '');
+}
+function renderPhotoBal() { var t = photoLine(DATA.photo); $('fd-bal').textContent = t; $('ph-bal').textContent = t; $('st-photo').textContent = DATA.photo && DATA.photo.key ? photoLine(DATA.photo) : 'API key and prepaid credit balance'; }
+// a phone photo is several MB: send a JPEG of at most 1200 px on the long side (about 1,500 input tokens)
+function shrinkPhoto(file) {
+  return new Promise(function (ok, bad) {
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onload = function () {
+      var k = Math.min(1, 1200 / Math.max(im.naturalWidth, im.naturalHeight)), w = Math.round(im.naturalWidth * k), h = Math.round(im.naturalHeight * k);
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, 0, 0, w, h);
+      URL.revokeObjectURL(url); ok(cv.toDataURL('image/jpeg', 0.82));
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); bad(new Error('That file could not be read as a photo.')); };
+    im.src = url;
+  });
+}
+function to12(t) { var m = String(t || '').match(/^(\d{1,2}):(\d{2})/); if (!m) return ''; var h = +m[1]; return (h % 12 || 12) + ':' + m[2] + ' ' + (h < 12 ? 'AM' : 'PM'); }
+$('b-fd-photo').onclick = function () {
+  if (!DATA.photo || !DATA.photo.key) { $('b-to-apikey').onclick(); toast('Add your Claude API key first.'); return; }
+  var now = new Date();
+  PH = { img: null, rows: [] }; $('ph-file').value = ''; $('ph-img').style.display = 'none'; $('ph-pick-t').textContent = '📷 Take or choose a photo';
+  $('ph-date').value = FD.day && FD.day !== ds(now) ? FD.day : ds(now); $('ph-time').value = pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+  $('ph-note').value = ''; $('ph-out').style.display = 'none'; $('b-ph-add').style.display = 'none'; $('ph-assume').textContent = '';
+  renderPhotoBal(); show('fphoto');
+};
+$('b-ph-back').onclick = function () { renderFood(); show('food'); };
+$('ph-file').onchange = function () {
+  var f = this.files && this.files[0]; if (!f) return;
+  shrinkPhoto(f).then(function (d) { PH.img = d; $('ph-img').src = d; $('ph-img').style.display = 'block'; $('ph-pick-t').textContent = '📷 Use a different photo'; })
+    .catch(function (e) { toast(e.message, true); });
+};
+function renderPhotoRows() {
+  $('ph-list').innerHTML = PH.rows.map(function (r, i) {
+    return '<div class="srow"><label class="ck" style="padding:0;border:0"><input type="checkbox" data-pk="' + i + '"' + (r.on ? ' checked' : '') + '><span class="grow"><b>' + esc(r.food) + '</b><small>' + esc([r.meal, r.amount].filter(Boolean).join(' · ')) + '</small></span></label>' +
+      '<div class="grid2" style="margin-top:8px"><label>kcal<input type="number" inputmode="numeric" data-pf="kcal" data-i="' + i + '" value="' + r.kcal + '"></label><label>Protein (g)<input type="number" inputmode="decimal" data-pf="p" data-i="' + i + '" value="' + (r.p === '' ? '' : r.p) + '"></label></div></div>';
+  }).join('');
+  var on = PH.rows.filter(function (r) { return r.on; }), k = on.reduce(function (t, r) { return t + (r.kcal || 0); }, 0);
+  $('b-ph-add').style.display = PH.rows.length ? 'block' : 'none';
+  $('b-ph-add').textContent = 'Add ' + on.length + ' item' + (on.length === 1 ? '' : 's') + ' · ' + Math.round(k) + ' kcal';
+}
+$('ph-list').addEventListener('change', function (e) { var i = e.target.getAttribute('data-pk'); if (i != null) { PH.rows[+i].on = e.target.checked; renderPhotoRows(); } });
+$('ph-list').addEventListener('input', function (e) {
+  var f = e.target.getAttribute('data-pf'), i = e.target.getAttribute('data-i'); if (!f) return;
+  var v = n(e.target.value); PH.rows[+i][f] = v == null ? (f === 'p' ? '' : 0) : v;
+  var on = PH.rows.filter(function (r) { return r.on; }); $('b-ph-add').textContent = 'Add ' + on.length + ' item' + (on.length === 1 ? '' : 's') + ' · ' + Math.round(on.reduce(function (t, r) { return t + (r.kcal || 0); }, 0)) + ' kcal';
+});
+$('b-ph-go').onclick = function () {
+  if (!PH.img) { toast('Take or choose a photo first.', true); return; }
+  var d = $('ph-date').value || ds(new Date()), t = to12($('ph-time').value);
+  busy(true, 'Claude is looking at your photo…');
+  call('foodPhoto', { image: PH.img.split(',')[1], media_type: 'image/jpeg', note: $('ph-note').value.trim(), d: d, time: t }, 120000).then(function (o) {
+    busy(false); DATA.photo = o.photo; renderPhotoBal();
+    PH.rows = (o.items || []).map(function (x) { return { on: true, d: d, time: t, meal: x.meal, food: x.food, amount: x.amount, kcal: Math.round(x.kcal), p: x.protein_g == null ? '' : Math.round(x.protein_g * 10) / 10, how: 'Photo estimate', notes: x.notes || '' }; });
+    $('ph-out').style.display = PH.rows.length ? 'block' : 'none';
+    $('ph-assume').textContent = (o.assumptions ? 'Claude assumed: ' + o.assumptions + ' ' : '') + (o.cost != null ? 'This photo cost ' + (Math.round(o.cost * 1000) / 10) + '¢.' : '');
+    if (!PH.rows.length) toast('Claude did not find any food or drink in that photo.', true);
+    renderPhotoRows();
+  }).catch(function (e) {
+    busy(false);
+    if (e.code === 'no_credit') { DATA.photo = DATA.photo || {}; DATA.photo.nocredit = true; renderPhotoBal(); ask('No credits left', 'Your Claude API credit has run out. Top up at console.anthropic.com (Billing), then enter the new balance in Settings › Food photo.', 'OK', function () {}); return; }
+    toast(e.message, true);
+  });
+};
+$('b-ph-add').onclick = function () {
+  var rows = PH.rows.filter(function (r) { return r.on; }).map(function (r) { return { d: r.d, time: r.time, meal: r.meal, food: r.food, amount: r.amount, kcal: r.kcal, p: r.p, how: r.how, notes: r.notes }; });
+  if (!rows.length) { toast('Tick at least one item.', true); return; }
+  busy(true, 'Adding…');
+  call('importFood', { rows: rows }).then(function (o) {
+    busy(false); DATA.food = mergeFood(o.food); FD.day = rows[0].d;
+    renderFoodHome(); refreshGoals(); openFood(FD.day);
+    toast(o.added + ' added from the photo' + (o.skipped ? ', ' + o.skipped + ' already there' : ''));
+  }).catch(function (e) { busy(false); toast(e.message, true); });
+};
+// Settings › Food photo
+function renderApiStatus() {
+  var p = DATA.photo || {};
+  $('ak-status').innerHTML = '<p style="margin:0;font-weight:600">' + (p.key ? 'Key saved (…' + esc(p.last4 || '') + ')' : 'No key yet') + '</p><p class="muted" style="margin-top:4px">' + esc(photoLine(p)) + '</p>' +
+    (p.since ? '<p class="muted" style="font-size:12px;margin-top:4px">Counting since ' + esc(p.since) + '.</p>' : '');
+  $('ak-credit').value = p.credit != null ? (Math.round(Math.max(0, p.credit - p.spent) * 100) / 100).toFixed(2) : '';
+}
+$('b-to-apikey').onclick = function () {
+  renderApiStatus(); show('apikey');
+  call('photoSetup', {}).then(function (o) { DATA.photo = o.photo; renderApiStatus(); renderPhotoBal(); }).catch(function (e) { toast(e.message, true); });
+};
+function photoSetup(p, msg) {
+  busy(true);
+  call('photoSetup', p).then(function (o) { busy(false); DATA.photo = o.photo; $('ak-key').value = ''; renderApiStatus(); renderPhotoBal(); toast(msg); })
+    .catch(function (e) { busy(false); toast(e.message, true); });
+}
+$('b-ak-save').onclick = function () {
+  var k = $('ak-key').value.trim();
+  if (!/^sk-ant-/.test(k)) { toast('Paste the whole key; it starts with sk-ant-', true); return; }
+  photoSetup({ key: k }, 'Key saved');
+};
+$('b-ak-del').onclick = function () { ask('Remove the API key?', 'The 📷 button stops working until you save a key again.', 'Remove key', function () { photoSetup({ removeKey: true }, 'Key removed'); }); };
+$('b-ak-credit').onclick = function () {
+  var v = n($('ak-credit').value);
+  if (v == null || v < 0 || v > 1000) { toast('Enter your balance in dollars, e.g. 5.00', true); return; }
+  photoSetup({ credit: v }, 'Balance set to ' + money(v));
+};
+
 // Claude food key (Settings)
 $('b-to-ckey').onclick = function () { show('ckey'); };
 $('b-ckey').onclick = function () {
