@@ -6,6 +6,9 @@
  * INVITE_CODE below is what a new person must enter once to create an account
  * (and what Ani enters once to set a login on the existing U001 record).
  * After any change: Deploy > Manage deployments > pencil > Version: New version > Deploy.
+ * Version 2026-12-21b: fiber. FoodLog column M fiber_g (added automatically; older rows are not changed), fb on every
+ *                      food entry (Food screen, edit, paste lines, 📷 estimates, Claude food key), daily fiber in totals
+ *                      and Reports, goal type "Fiber per day". Claude food key op 'fiber' sets fiber on saved rows by id.
  * Version 2026-12-21a: watch / machine calories for cardio (Sets column AB kcal_manual, used instead of the estimate),
  *                      edit a saved activity (actions getActivity / editActivity), elliptical level + mph per interval
  *                      (l in set_details), interval rounds, food photo with the user's own Claude API key
@@ -33,7 +36,7 @@
  *                      "Repeat last workout") and the last weight / reps / sets used on each machine.
  */
 
-const VERSION = '2026-12-21a';
+const VERSION = '2026-12-21b';
 const API_KEY = 'SET_BY_GITHUB_ACTION';   // = the invite code
 const SESSION_DAYS = 180;                                   // stay logged in this long per phone
 
@@ -193,6 +196,7 @@ function goalsFor(userId) {
       case 'Active minutes per week': current = week.minutes; break;
       case 'Food kcal per day':       current = food.kcal; break;
       case 'Protein per day':         current = food.protein; break;
+      case 'Fiber per day':           current = food.fiber; break;
       case 'Strength (load x reps)': {
         const m = String(g.notes || '').match(/^(M\d+)/), reps = Number((String(g.unit).match(/x\s*(\d+)/) || [])[1] || 0);
         if (m) {
@@ -216,7 +220,7 @@ function goalsFor(userId) {
 // b: goal_id (empty = new), goal_type, target_value, unit, start_value, by_date (yyyy-mm-dd), notes
 function saveGoal(b) {
   const types = ['Target body weight', 'Workouts per week', 'Active kcal per week', 'Active minutes per week',
-                 'Strength (load x reps)', 'Body fat %', 'Waist', 'Streak (weeks)', 'Food kcal per day', 'Protein per day'];
+                 'Strength (load x reps)', 'Body fat %', 'Waist', 'Streak (weeks)', 'Food kcal per day', 'Protein per day', 'Fiber per day'];
   if (types.indexOf(b.goal_type) < 0) return { ok: false, error: 'Pick a goal type.' };
   if (b.target_value === '' || isNaN(Number(b.target_value))) return { ok: false, error: 'Enter a target number.' };
   const byDate = b.by_date ? new Date(b.by_date + 'T12:00:00') : '';
@@ -1058,7 +1062,7 @@ function testAll() {
 /* ---------------- Food log ---------------- */
 // FoodLog tab: one row per thing eaten or drunk. Made automatically the first time it is used.
 // time is kept as text ("10:00 AM") so Sheets never turns it into a clock value.
-const FOOD_HEADERS = ['food_id', 'user_id', 'date', 'time', 'meal', 'food', 'amount', 'kcal', 'protein_g', 'how', 'notes', 'created'];
+const FOOD_HEADERS = ['food_id', 'user_id', 'date', 'time', 'meal', 'food', 'amount', 'kcal', 'protein_g', 'how', 'notes', 'created', 'fiber_g'];
 const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Drink'];
 
 function foodSheet() {
@@ -1073,6 +1077,11 @@ function foodSheet() {
     sh.getRange('H:H').setNumberFormat('0');
     sh.getRange('I:I').setNumberFormat('0.0');
     sh.getRange('L:L').setNumberFormat('yyyy-mm-dd h:mm am/pm');
+    sh.getRange('M:M').setNumberFormat('0.0');
+  } else if (sh.getLastColumn() < 13) {
+    // 2026-12-21b: fiber column added to a FoodLog tab made by an older version. Existing rows keep their values.
+    sh.getRange(1, 13).setValue('fiber_g').setFontWeight('bold');
+    sh.getRange('M:M').setNumberFormat('0.0');
   }
   return sh;
 }
@@ -1118,7 +1127,8 @@ function foodFor(userId, days) {
   return rows('FoodLog').filter(r => r.user_id === userId && r.date instanceof Date).map(r => ({
     id: r.food_id, d: Utilities.formatDate(r.date, tz, 'yyyy-MM-dd'), time: foodTime(r.time), meal: String(r.meal || ''),
     food: String(r.food || ''), amount: String(r.amount || ''), kcal: typeof r.kcal === 'number' ? r.kcal : null,
-    p: typeof r.protein_g === 'number' ? r.protein_g : null, how: String(r.how || ''), notes: String(r.notes || '')
+    p: typeof r.protein_g === 'number' ? r.protein_g : null, fb: typeof r.fiber_g === 'number' ? r.fiber_g : null,
+    how: String(r.how || ''), notes: String(r.notes || '')
   })).filter(r => r.d >= from).sort((a, b) => a.d !== b.d ? (a.d < b.d ? 1 : -1) : foodMinutes(a.time) - foodMinutes(b.time));
 }
 // Workout calories per day from the Sets tab: { 'yyyy-mm-dd': kcal }. days = 0: all.
@@ -1136,10 +1146,18 @@ function burnFor(userId, days) {
 function foodToday(userId) {
   const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   const list = foodFor(userId, 1).filter(r => r.d === today);
-  return { kcal: Math.round(list.reduce((t, r) => t + (r.kcal || 0), 0)), protein: Math.round(list.reduce((t, r) => t + (r.p || 0), 0)) };
+  return { kcal: Math.round(list.reduce((t, r) => t + (r.kcal || 0), 0)), protein: Math.round(list.reduce((t, r) => t + (r.p || 0), 0)),
+           fiber: Math.round(list.reduce((t, r) => t + (r.fb || 0), 0) * 10) / 10 };
 }
 
-// One row in the Sheet's column order, or an error message
+// fiber from fb, fiber_g or fiber: a number, '' (blank) or undefined (not sent)
+function foodFiber(b) {
+  const x = b.fb !== undefined ? b.fb : b.fiber_g !== undefined ? b.fiber_g : b.fiber;
+  if (x === undefined || x === null) return undefined;
+  if (x === '') return '';
+  return Number(String(x).replace(/[^\d.]/g, '') || NaN);
+}
+// Columns C to K in the Sheet's order, then fiber (column M) as the 10th item; or an error message
 function foodRow(b) {
   const d = foodDate(b.d);
   if (!d) return 'Enter a date.';
@@ -1148,14 +1166,16 @@ function foodRow(b) {
   const kcal = num(b.kcal), p = num(b.p);
   if (kcal === '' || isNaN(kcal) || kcal < 0 || kcal > 5000) return 'Enter the calories (0 to 5,000).';
   if (p !== '' && (isNaN(p) || p < 0 || p > 400)) return 'Protein should be 0 to 400 g.';
+  const fb = foodFiber(b);
+  if (fb !== undefined && fb !== '' && (isNaN(fb) || fb < 0 || fb > 150)) return 'Fiber should be 0 to 150 g.';
   // a leading = + - @ would make Sheets read the text as a formula
   const txt = (x, n) => String(x || '').trim().slice(0, n).replace(/^[=+\-@]/, "'$&");
   return [d, foodTime(b.time), foodMeal(b.meal), txt(food, 120), txt(b.amount, 80), Math.round(kcal), p === '' ? '' : Math.round(p * 10) / 10,
-          txt(b.how, 40), txt(b.notes, 200)];
+          txt(b.how, 40), txt(b.notes, 200), fb === undefined || fb === '' ? fb : Math.round(fb * 10) / 10];
 }
 function newFoodId() { return 'F' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMddHHmmss') + '-' + Math.floor(Math.random() * 100000); }
 
-// b: id (empty = new), d, time, meal, food, amount, kcal, p, how, notes
+// b: id (empty = new), d, time, meal, food, amount, kcal, p, fb, how, notes. fb not sent: an edit keeps the saved fiber.
 function saveFood(b) {
   const v = foodRow(b);
   if (typeof v === 'string') return { ok: false, error: v };
@@ -1164,9 +1184,10 @@ function saveFood(b) {
     const ids = sh.getRange(1, 1, sh.getLastRow(), 2).getValues();
     const i = ids.findIndex(r => r[0] === b.id && r[1] === b.user_id);
     if (i < 1) return { ok: false, error: 'That entry is no longer in the Sheet.' };
-    sh.getRange(i + 1, 3, 1, v.length).setValues([v]);
+    sh.getRange(i + 1, 3, 1, 9).setValues([v.slice(0, 9)]);
+    if (v[9] !== undefined) sh.getRange(i + 1, 13).setValue(v[9]);
   } else {
-    addRow('FoodLog', [newFoodId(), b.user_id].concat(v).concat([new Date()]), {}, { C: 'yyyy-mm-dd', L: 'yyyy-mm-dd h:mm am/pm' });
+    addRow('FoodLog', [newFoodId(), b.user_id].concat(v.slice(0, 9)).concat([new Date(), v[9] === undefined ? '' : v[9]]), {}, { C: 'yyyy-mm-dd', L: 'yyyy-mm-dd h:mm am/pm' });
   }
   SpreadsheetApp.flush();
   return { ok: true, food: foodFor(b.user_id, 14) };
@@ -1182,7 +1203,7 @@ function deleteFood(b) {
   return { ok: true, food: foodFor(b.user_id, 14) };
 }
 
-// b.rows: [{d, time, meal, food, amount, kcal, p, how, notes}], up to 500 at a time (paste from Claude, or the one-time import).
+// b.rows: [{d, time, meal, food, amount, kcal, p, fb, how, notes}], up to 500 at a time (paste from Claude, or the one-time import).
 // A row with the same date, time, food and kcal as one already saved is skipped, so pasting twice adds nothing.
 function importFood(b) {
   const list = Array.isArray(b.rows) ? b.rows.slice(0, 500) : [];
@@ -1199,7 +1220,7 @@ function importFood(b) {
     const k = key(Utilities.formatDate(v[0], tz, 'yyyy-MM-dd'), v[1], String(v[3]).replace(/^'/, ''), v[5]);
     if (seen[k]) { skipped++; return; }
     seen[k] = true;
-    add.push([newFoodId() + i, b.user_id].concat(v).concat([new Date()]));
+    add.push([newFoodId() + i, b.user_id].concat(v.slice(0, 9)).concat([new Date(), v[9] === undefined ? '' : v[9]]));
   });
   if (add.length) {
     const sh = sheet('FoodLog'), r0 = sh.getLastRow() + 1;
@@ -1226,7 +1247,7 @@ function claudeKey(userId) {
   return { ok: true, key: key };
 }
 
-// b: key, op = 'add' (rows) | 'list' (days, default 7) | 'update' (row with id) | 'delete' (id)
+// b: key, op = 'add' (rows) | 'list' (days, default 7) | 'update' (row with id) | 'delete' (id) | 'fiber' (items: [{id, fb}])
 function claudeFood(b) {
   const h = sha(String(b.key || '')).replace(/[^A-Za-z0-9]/g, '');
   const userId = b.key ? PropertiesService.getScriptProperties().getProperty('ck_' + h) : null;
@@ -1240,10 +1261,30 @@ function claudeFood(b) {
     if (op === 'add') r = importFood({ user_id: userId, rows: b.rows });
     else if (op === 'update') r = saveFood(Object.assign({}, b.row || {}, { user_id: userId, id: String((b.row || {}).id || '') || 'none' }));
     else if (op === 'delete') r = deleteFood({ user_id: userId, id: b.id });
-    else return { ok: false, error: 'Unknown op. Use add, list, update or delete.' };
+    else if (op === 'fiber') r = setFiber(userId, b.items);
+    else return { ok: false, error: 'Unknown op. Use add, list, update, delete or fiber.' };
     if (r.ok) { delete r.food; r.today = foodToday(userId); }
     return r;
   } finally { lock.releaseLock(); }
+}
+
+// Sets only the fiber (column M) of saved rows: items [{id, fb}], up to 500. Used to fill in fiber for older entries.
+function setFiber(userId, items) {
+  const list = Array.isArray(items) ? items.slice(0, 500) : [];
+  if (!list.length) return { ok: false, error: 'Nothing to change.' };
+  const sh = foodSheet(), last = sh.getLastRow();
+  if (last < 2) return { ok: false, error: 'No food entries yet.' };
+  const ids = sh.getRange(2, 1, last - 1, 2).getValues(), col = sh.getRange(2, 13, last - 1, 1).getValues();
+  const at = {}; ids.forEach((r, i) => { if (r[1] === userId) at[r[0]] = i; });
+  let changed = 0; const missing = [];
+  list.forEach(x => {
+    const i = at[String(x && x.id)], fb = foodFiber(x || {});
+    if (i === undefined) { missing.push(String(x && x.id)); return; }
+    if (fb === undefined || (fb !== '' && (isNaN(fb) || fb < 0 || fb > 150))) { missing.push(String(x.id) + ' (fiber not understood)'); return; }
+    col[i][0] = fb === '' ? '' : Math.round(fb * 10) / 10; changed++;
+  });
+  if (changed) { sh.getRange(2, 13, last - 1, 1).setValues(col); SpreadsheetApp.flush(); }
+  return { ok: true, changed: changed, missing: missing.slice(0, 20) };
 }
 
 /* ---------------- Edit a saved activity ---------------- */
@@ -1352,11 +1393,11 @@ function photoSetup(userId, b) {
 }
 
 const PHOTO_SYSTEM = [
-  'You estimate calories and protein from a photo of food or drink for a food log.',
+  'You estimate calories, protein and fiber from a photo of food or drink for a food log.',
   'List each clearly different food or drink as its own item (for example rice, curry, beans and yogurt on one plate are four items). A mixed salad can be one item, with its dressing as a separate item.',
   'meal: one of Breakfast, Lunch, Dinner, Snack, Drink. Use the time given: Breakfast before about 10:30 AM, Lunch until about 3 PM, Snack from 3 to 5 PM, Dinner after that; Drink for a drink on its own.',
   'food: a short name. amount: a household measure, for example "1/2 cup", "2 slices", "1 tbsp", "~150 g".',
-  'kcal: a whole number for the amount shown. protein_g: grams, at most one decimal.',
+  'kcal: a whole number for the amount shown. protein_g and fiber_g (dietary fiber): grams, at most one decimal.',
   'Estimate portions from plate size, utensils and hands. Assume level teaspoons and tablespoons unless told heaped. Assume typical home cooking oil unless the food looks fried.',
   'If a nutrition label is visible, use it and say so in notes.',
   'The user may add a note (portion, what it is, what was not eaten). The note overrides what the photo suggests.',
@@ -1368,8 +1409,8 @@ const PHOTO_SCHEMA = {
   properties: {
     items: { type: 'array', items: { type: 'object', properties: {
       meal: { type: 'string', enum: MEALS }, food: { type: 'string' }, amount: { type: 'string' },
-      kcal: { type: 'integer' }, protein_g: { type: 'number' }, notes: { type: 'string' }
-    }, required: ['meal', 'food', 'amount', 'kcal', 'protein_g', 'notes'], additionalProperties: false } },
+      kcal: { type: 'integer' }, protein_g: { type: 'number' }, fiber_g: { type: 'number' }, notes: { type: 'string' }
+    }, required: ['meal', 'food', 'amount', 'kcal', 'protein_g', 'fiber_g', 'notes'], additionalProperties: false } },
     assumptions: { type: 'string' }
   },
   required: ['items', 'assumptions'],
@@ -1420,6 +1461,7 @@ function foodPhoto(userId, b) {
   const items = (out.items || []).slice(0, 20).map(x => ({
     meal: MEALS.indexOf(x.meal) >= 0 ? x.meal : foodMeal(x.meal), food: String(x.food || '').slice(0, 120), amount: String(x.amount || '').slice(0, 80),
     kcal: Math.max(0, Math.min(5000, Math.round(Number(x.kcal) || 0))), protein_g: Math.max(0, Math.min(400, Math.round((Number(x.protein_g) || 0) * 10) / 10)),
+    fiber_g: Math.max(0, Math.min(150, Math.round((Number(x.fiber_g) || 0) * 10) / 10)),
     notes: String(x.notes || '').slice(0, 200)
   })).filter(x => x.food);
   return { ok: true, items: items, assumptions: String(out.assumptions || '').slice(0, 400), cost: Math.round(cost * 10000) / 10000, model: o.model || PHOTO_MODEL, photo: photoStatus(userId) };
