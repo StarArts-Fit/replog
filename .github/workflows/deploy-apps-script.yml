@@ -1,0 +1,85 @@
+# RepLog: puts apps-script/Code.gs into the RepLog Apps Script project and publishes it as a new version
+# of the SAME web app deployment, so the app's web address (SCRIPT_URL) never changes.
+# Runs when apps-script/Code.gs changes on main, or by hand (Actions > Deploy RepLog script > Run workflow).
+#
+# Needs (repo Settings > Secrets and variables > Actions):
+#   secret   CLASPRC_JSON   the whole ~/.clasprc.json from "clasp login" (Google sign-in for Apps Script)
+#   secret   INVITE_CODE    RepLog's invite code; put into Code.gs here so it is never in the public repo
+#   variable SCRIPT_ID      Apps Script > Project Settings > Script ID
+#   variable DEPLOYMENT_ID  the long id in SCRIPT_URL between /s/ and /exec
+name: Deploy RepLog script
+
+on:
+  push:
+    branches: [main]
+    paths: ['apps-script/**', '.github/workflows/deploy-apps-script.yml']
+  workflow_dispatch:
+
+concurrency: deploy-apps-script
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install clasp
+        run: npm install -g @google/clasp@2.4.2
+
+      - name: Google sign-in
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ]; then echo "::error::Add the CLASPRC_JSON secret first (see SETUP.md)"; exit 1; fi
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+
+      - name: Get the project's other files (appsscript.json, Index.html)
+        env:
+          SCRIPT_ID: ${{ vars.SCRIPT_ID }}
+        run: |
+          mkdir build && cd build
+          printf '{"scriptId":"%s","rootDir":".","fileExtension":"gs"}' "$SCRIPT_ID" > .clasp.json
+          clasp pull
+          ls -la
+
+      - name: Put in the new Code.gs (with the invite code)
+        env:
+          INVITE_CODE: ${{ secrets.INVITE_CODE }}
+        run: |
+          if [ -z "$INVITE_CODE" ]; then echo "::error::Add the INVITE_CODE secret first (see SETUP.md)"; exit 1; fi
+          cp apps-script/Code.gs build/Code.gs
+          python3 - <<'PY'
+          import os, re
+          p = 'build/Code.gs'; s = open(p).read()
+          s, k = re.subn(r"const API_KEY = '[^']*';", "const API_KEY = '" + os.environ['INVITE_CODE'].replace("'", "") + "';", s, count=1)
+          assert k == 1, 'API_KEY line not found in Code.gs'
+          open(p, 'w').write(s)
+          PY
+          grep -o "const VERSION = '[^']*'" build/Code.gs
+
+      - name: Push and publish a new version
+        env:
+          DEPLOYMENT_ID: ${{ vars.DEPLOYMENT_ID }}
+        run: |
+          cd build
+          clasp push --force
+          V=$(grep -oP "const VERSION = '\K[^']+" Code.gs)
+          clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "RepLog $V (GitHub ${GITHUB_SHA::7})"
+          rm -f ~/.clasprc.json
+
+      - name: Check the live script answers with the new version
+        env:
+          DEPLOYMENT_ID: ${{ vars.DEPLOYMENT_ID }}
+          INVITE_CODE: ${{ secrets.INVITE_CODE }}
+        run: |
+          V=$(grep -oP "const VERSION = '\K[^']+" apps-script/Code.gs)
+          for i in 1 2 3 4 5 6; do
+            OUT=$(curl -sL "https://script.google.com/macros/s/$DEPLOYMENT_ID/exec?action=ping&key=$INVITE_CODE" || true)
+            echo "$OUT" | grep -q "\"version\":\"$V\"" && { echo "Live: $V"; exit 0; }
+            sleep 10
+          done
+          echo "::warning::Pushed, but the web app did not answer with version $V yet. Answer was: $OUT"
