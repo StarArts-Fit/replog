@@ -6,6 +6,8 @@
  * INVITE_CODE below is what a new person must enter once to create an account
  * (and what Ani enters once to set a login on the existing U001 record).
  * After any change: Deploy > Manage deployments > pencil > Version: New version > Deploy.
+ * Version 2026-12-21f: faster opening: read-only actions (init, history, food, getGoals, week) read each tab once
+ *                      and reuse it (ROWS_MEMO); actions that write never use it.
  * Version 2026-12-21e: 📷 photo access. Only the admin (U001) has it by default; the admin turns it on per user
  *                      (Script Properties pa_<uid> = 'own' their own key, billed to them | 'admin' the admin's key and credit).
  *                      action photoAccess (admin only): list users / set access. Off = button hidden, calls refused.
@@ -44,7 +46,7 @@
  *                      "Repeat last workout") and the last weight / reps / sets used on each machine.
  */
 
-const VERSION = '2026-12-21e';
+const VERSION = '2026-12-21f';
 const API_KEY = 'SET_BY_GITHUB_ACTION';   // = the invite code
 const SESSION_DAYS = 180;                                   // stay logged in this long per phone
 
@@ -84,6 +86,7 @@ function api(token, action, payload) {
   const writes = ['signup', 'login', 'requestReset', 'resetPassword', 'logWeight', 'startWorkout', 'logSet', 'endWorkout', 'cancelWorkout', 'logout', 'saveProfile', 'saveGoal', 'setGoalStatus', 'liveSync', 'watchKey', 'claudeKey', 'saveTemplate', 'deleteTemplate', 'saveFood', 'deleteFood', 'importFood', 'setEffort', 'editActivity', 'photoSetup', 'myFoods', 'photoAccess'];
   const lock = LockService.getScriptLock();
   if (writes.indexOf(action) >= 0) lock.waitLock(20000);
+  ROWS_MEMO = READ_ONLY_ACTIONS.indexOf(action) >= 0 ? {} : null;
   try {
     let res;
     if (action === 'signup') res = signup(b);
@@ -155,6 +158,7 @@ function api(token, action, payload) {
   } catch (err) {
     return JSON.stringify({ ok: false, error: String(err) });
   } finally {
+    ROWS_MEMO = null;
     if (writes.indexOf(action) >= 0) lock.releaseLock();
   }
 }
@@ -796,7 +800,17 @@ function sheet(name) {
 }
 
 // Reads a tab into objects. Header "duration_min (calc)" becomes key "duration_min".
+// During a read-only action ROWS_MEMO keeps each tab's rows, so a tab is read from the Sheet once per request.
+let ROWS_MEMO = null;
+const READ_ONLY_ACTIONS = ['init', 'history', 'food', 'getGoals', 'week'];
 function rows(name) {
+  if (ROWS_MEMO) {
+    if (!ROWS_MEMO[name]) ROWS_MEMO[name] = rowsFromSheet(name);
+    return ROWS_MEMO[name].slice();
+  }
+  return rowsFromSheet(name);
+}
+function rowsFromSheet(name) {
   const v = sheet(name).getDataRange().getValues();
   const keys = v[0].map(h => String(h).split(' ')[0]);
   return v.slice(1).filter(r => r[0] !== '').map(r => {
@@ -1096,6 +1110,8 @@ function foodSheet() {
     sh.getRange('I:I').setNumberFormat('0.0');
     sh.getRange('L:L').setNumberFormat('yyyy-mm-dd h:mm am/pm');
     sh.getRange('M:M').setNumberFormat('0.0');
+  } else if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, FOOD_HEADERS.length).setValues([FOOD_HEADERS]).setFontWeight('bold');   // an empty FoodLog tab made by hand
   } else if (sh.getLastColumn() < 13) {
     // 2026-12-21b: fiber column added to a FoodLog tab made by an older version. Existing rows keep their values.
     sh.getRange(1, 13).setValue('fiber_g').setFontWeight('bold');

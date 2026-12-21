@@ -534,7 +534,7 @@ var INSTRUCTIONS = {
     <button class="item" id="b-to-watch"><span class="grow">Apple Watch<small>Set, Pause and End from your watch</small></span><span class="muted">›</span></button>
   </div>
   <button class="danger" id="b-logout">Log out</button>
-  <p class="muted" style="text-align:center" id="st-version">RepLog version 2026-12-21e</p>
+  <p class="muted" style="text-align:center" id="st-version">RepLog version 2026-12-21f</p>
 </section>
 <section id="s-watch">
   <div class="row"><button class="icon" data-go="settings" aria-label="Back">‹</button><h1>Apple Watch</h1></div>
@@ -1052,35 +1052,62 @@ function repWord(m) { return isTrips(m) ? ' trips' : ''; }
 function isStrength(m) { return m.category !== 'Cardio' && m.category !== 'Flexibility'; }
 
 /* ---------- start-up ---------- */
-var APP_VERSION = '2026-12-21e';
+var APP_VERSION = '2026-12-21f';
 function renderVersion() {
   var sv = DATA.serverVersion;
   $('st-version').textContent = 'RepLog version ' + APP_VERSION + ' · script ' + (sv || 'older than 2026-12-21a') + (sv && sv !== APP_VERSION ? ' (update Code.gs)' : '');
 }
+// The last init answer is kept on this phone, so RepLog opens at once with it and then updates from the script (2026-12-21f).
+function loadInitCache() { try { var c = JSON.parse(localStorage.getItem('replog_init') || 'null'); return c && c.uid === S.user_id && c.o ? c.o : null; } catch (e) { return null; } }
+function saveInitCache(o) { try { localStorage.setItem('replog_init', JSON.stringify({ uid: S.user_id, at: Date.now(), o: o })); } catch (e) { try { localStorage.removeItem('replog_init'); } catch (e2) {} } }
+// When RepLog is closed or put in the background, the saved copy is brought up to date with what changed on the phone.
+function snapshotInit() {
+  if (!S.token || !DATA.machines) return;
+  var c = loadInitCache() || {};
+  saveInitCache(Object.assign(c, { machines: DATA.machines, lookup: DATA.lookup, latestWeightKg: DATA.kg, latestWeightLb: DATA.lb, lastWeighIn: DATA.lastWeighIn, week: DATA.week, user: DATA.user,
+    goals: DATA.goals, recent: DATA.recent, templates: DATA.templates, features: DATA.features, food: DATA.food, burn: DATA.burn, photo: DATA.photo, version: DATA.serverVersion }));
+}
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') snapshotInit(); });
+window.addEventListener('pagehide', snapshotInit);
+function clearInitCache() { try { localStorage.removeItem('replog_init'); } catch (e) {} }
+function applyInit(o) {
+  DATA.machines = o.machines; DATA.lookup = o.lookup; DATA.kg = o.latestWeightKg; DATA.lb = o.latestWeightLb; DATA.lastWeighIn = o.lastWeighIn || null; DATA.week = o.week; DATA.user = o.user; DATA.goals = o.goals || [];
+  DATA.recent = o.recent || null;   // null = Code.gs not yet updated
+  DATA.templates = o.templates || [];
+  DATA.features = o.features || null;
+  DATA.food = o.food || null;      // null = Code.gs not yet updated
+  DATA.burn = o.burn || {};        // workout kcal per day (2026-12-19a)
+  DATA.photo = o.photo || null;    // 📷 food photo: key saved?, balance (2026-12-21a)
+  DATA.serverVersion = o.version || '';
+  renderPhotoBal(); renderVersion();
+  if (o.user) S.name = o.user.full_name;
+  save();
+}
+function routeAfterInit() {
+  renderHome();
+  if (S.current && S.current.start && !S.current.end) { renderActive(); show('active'); }
+  else if (S.current && S.current.end) { renderLog(); show('log'); }
+  else if (S.workout) { renderPick(); show('pick'); }
+  else if (S.tpl) { S.pickFor = null; save(); renderTemplateEditor(); show('tedit'); }
+  else if (S.proposal) { S.pickFor = null; save(); renderRepeat(); show('repeat'); }
+  else if (DATA.user && !DATA.user.birth_year && !DATA.user.height_in && !S.profileAsked) { S.profileAsked = true; save(); openProfile(true); }
+  else show('home');
+}
 function boot() {
   if (!S.token) { if (S.lastEmail) $('f-user').value = S.lastEmail; show('setup'); return; }
-  busy(true, 'Loading…');
+  var cached = loadInitCache();
+  if (cached) { try { applyInit(cached); routeAfterInit(); } catch (e) { cached = null; } }
+  if (!cached) busy(true, 'Loading…');
   call('init', { user_id: S.user_id }).then(function (o) {
     busy(false);
-    DATA.machines = o.machines; DATA.lookup = o.lookup; DATA.kg = o.latestWeightKg; DATA.lb = o.latestWeightLb; DATA.lastWeighIn = o.lastWeighIn || null; DATA.week = o.week; DATA.user = o.user; DATA.goals = o.goals || [];
-    DATA.recent = o.recent || null;   // null = Code.gs not yet updated
-    DATA.templates = o.templates || [];
-    DATA.features = o.features || null;
-    DATA.food = o.food || null;      // null = Code.gs not yet updated
-    DATA.burn = o.burn || {};        // workout kcal per day (2026-12-19a)
-    DATA.photo = o.photo || null;    // 📷 food photo: key saved?, balance (2026-12-21a)
-    DATA.serverVersion = o.version || '';
-    renderPhotoBal(); renderVersion();
-    if (o.user) S.name = o.user.full_name;
-    save(); renderHome();
-    if (S.current && S.current.start && !S.current.end) { renderActive(); show('active'); }
-    else if (S.current && S.current.end) { renderLog(); show('log'); }
-    else if (S.workout) { renderPick(); show('pick'); }
-    else if (S.tpl) { S.pickFor = null; save(); renderTemplateEditor(); show('tedit'); }
-    else if (S.proposal) { S.pickFor = null; save(); renderRepeat(); show('repeat'); }
-    else if (DATA.user && !DATA.user.birth_year && !DATA.user.height_in && !S.profileAsked) { S.profileAsked = true; save(); openProfile(true); }
-    else show('home');
-  }).catch(function (e) { busy(false); toast(e.message, true); if (!S.token) show('setup'); });
+    applyInit(o); saveInitCache(o);
+    if (!cached) routeAfterInit();
+    else if (screen === 'home') renderHome();     // other screens keep what is typed; they use the new data from the next tap
+  }).catch(function (e) {
+    busy(false);
+    if (!S.token) { clearInitCache(); show('setup'); return; }
+    toast(cached ? 'Showing saved data. ' + e.message : e.message, true);
+  });
 }
 
 function loggedIn(o, msg) {
@@ -1133,7 +1160,7 @@ $('b-logout').onclick = function () {
   if (S.workout) { toast('Finish or cancel the current workout first.', true); return; }
   ask('Log out?', 'You will need your email and password to log in again on this phone.', 'Log out', function () {
     var t = S.token;
-    S.token = ''; S.user_id = ''; S.name = ''; save(); show('setup');
+    S.token = ''; S.user_id = ''; S.name = ''; save(); clearInitCache(); show('setup');
     var keep = S.token; S.token = t; call('logout', {}).catch(function () {}); S.token = keep;
   });
 };
