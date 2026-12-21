@@ -534,7 +534,7 @@ var INSTRUCTIONS = {
     <button class="item" id="b-to-watch"><span class="grow">Apple Watch<small>Set, Pause and End from your watch</small></span><span class="muted">›</span></button>
   </div>
   <button class="danger" id="b-logout">Log out</button>
-  <p class="muted" style="text-align:center" id="st-version">RepLog version 2026-12-21d</p>
+  <p class="muted" style="text-align:center" id="st-version">RepLog version 2026-12-21e</p>
 </section>
 <section id="s-watch">
   <div class="row"><button class="icon" data-go="settings" aria-label="Back">‹</button><h1>Apple Watch</h1></div>
@@ -686,12 +686,17 @@ If I tell you my daily calorie, protein and fiber targets, keep a running total 
   <div class="row"><button class="icon" data-go="settings" aria-label="Back">‹</button><h1>Food photo</h1></div>
   <p class="muted">The 📷 Food photo button sends a meal photo to Claude, using your own Claude API key and prepaid credits, and adds the estimate to your Food log. Your key is kept in your RepLog script (never on GitHub or this phone).</p>
   <div class="card" id="ak-status"><p class="muted">Loading…</p></div>
-  <div class="card" style="display:flex;flex-direction:column;gap:12px">
+  <div class="card" id="pa-card" style="display:none;flex-direction:column;gap:10px">
+    <h3 style="margin:0">Who can use Food photo</h3>
+    <p class="muted">Only you, unless you turn someone on. "Your key" uses your API key and credit (they never see the key). "Their own key" bills them: they add their own key here.</p>
+    <div id="pa-list" class="list"></div>
+  </div>
+  <div class="card" id="ak-keycard" style="display:flex;flex-direction:column;gap:12px">
     <h3 style="margin:0">API key</h3>
     <label>Claude API key<input id="ak-key" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
     <div class="grid2"><button class="secondary" id="b-ak-save">Save key</button><button class="danger" id="b-ak-del">Remove key</button></div>
   </div>
-  <div class="card" style="display:flex;flex-direction:column;gap:12px">
+  <div class="card" id="ak-creditcard" style="display:flex;flex-direction:column;gap:12px">
     <h3 style="margin:0">Credit balance</h3>
     <p class="muted">Anthropic doesn't let apps read your balance, so RepLog keeps its own count: enter what you loaded (or what the Console shows now) and RepLog takes off the cost of each photo. It can drift a few cents from the Console; enter the Console's number again any time, and after each top-up.</p>
     <label>Balance now ($)<input id="ak-credit" type="number" inputmode="decimal" placeholder="e.g. 5.00"></label>
@@ -703,7 +708,7 @@ If I tell you my daily calorie, protein and fiber targets, keep a running total 
     <textarea id="mf-text" style="height:160px;font-size:14px" placeholder="La Dolce Vita almond biscotti: 2 biscotti (38 g) = 170 kcal, 4 g protein, 1 g fiber"></textarea>
     <button class="secondary" id="b-mf-save">Save my foods</button>
   </div>
-  <div class="card howto">
+  <div class="card howto" id="ak-howto">
     <h3>Get a key (once)</h3>
     <ol>
       <li>Go to <b>console.anthropic.com</b> and sign in (or create a Console account; it is separate from your Claude app account).</li>
@@ -1047,7 +1052,7 @@ function repWord(m) { return isTrips(m) ? ' trips' : ''; }
 function isStrength(m) { return m.category !== 'Cardio' && m.category !== 'Flexibility'; }
 
 /* ---------- start-up ---------- */
-var APP_VERSION = '2026-12-21d';
+var APP_VERSION = '2026-12-21e';
 function renderVersion() {
   var sv = DATA.serverVersion;
   $('st-version').textContent = 'RepLog version ' + APP_VERSION + ' · script ' + (sv || 'older than 2026-12-21a') + (sv && sv !== APP_VERSION ? ' (update Code.gs)' : '');
@@ -3467,7 +3472,15 @@ function photoLine(p) {
   var left = Math.max(0, p.credit - p.spent), avg = p.n ? p.spent / p.n : 0.02;
   return money(left) + ' left · about ' + Math.floor(left / Math.max(avg, 0.005)) + ' photos' + (p.n ? ' · ' + p.n + ' used, avg ' + (Math.round(avg * 1000) / 10) + '¢' : '');
 }
-function renderPhotoBal() { var t = photoLine(DATA.photo); $('fd-bal').textContent = t; $('ph-bal').textContent = t; $('st-photo').textContent = DATA.photo && DATA.photo.key ? photoLine(DATA.photo) : 'API key and prepaid credit balance'; }
+function photoOn() { return !!(DATA.photo && DATA.photo.access && DATA.photo.access !== 'off'); }
+function renderPhotoBal() {
+  var t = photoLine(DATA.photo), on = photoOn(), sh = DATA.photo && DATA.photo.shared;
+  $('fd-bal').textContent = t; $('ph-bal').textContent = t;
+  $('st-photo').textContent = sh ? 'Uses the admin\'s key · ' + t : DATA.photo && DATA.photo.key ? t : 'API key and prepaid credit balance';
+  // Food photo is only for users the admin turned on (2026-12-21e). Older scripts send no access: keep the button.
+  var show = on || !(DATA.photo && DATA.photo.access);
+  $('b-fd-photo').style.display = show ? '' : 'none'; $('fd-bal').style.display = show ? '' : 'none'; $('b-to-apikey').style.display = show ? '' : 'none';
+}
 // a phone photo is several MB: send a JPEG of at most 1200 px on the long side (about 1,500 input tokens)
 function shrinkPhoto(file) {
   return new Promise(function (ok, bad) {
@@ -3483,6 +3496,8 @@ function shrinkPhoto(file) {
 }
 function to12(t) { var m = String(t || '').match(/^(\d{1,2}):(\d{2})/); if (!m) return ''; var h = +m[1]; return (h % 12 || 12) + ':' + m[2] + ' ' + (h < 12 ? 'AM' : 'PM'); }
 $('b-fd-photo').onclick = function () {
+  if (DATA.photo && DATA.photo.access === 'off') { toast('Food photo is not turned on for you. Ask the RepLog admin.', true); return; }
+  if (DATA.photo && DATA.photo.shared && !DATA.photo.key) { toast('The admin\'s Claude key is not set up yet.', true); return; }
   if (!DATA.photo || !DATA.photo.key) { $('b-to-apikey').onclick(); toast('Add your Claude API key first.'); return; }
   var now = new Date();
   PH = { img: null, rows: [], hist: [], raw: '' }; $('ph-file').value = ''; $('ph-fix').value = ''; $('ph-talk').style.display = 'none'; $('ph-hist').innerHTML = ''; $('ph-img').style.display = 'none'; $('ph-pick-t').textContent = '📷 Take or choose a photo';
@@ -3582,12 +3597,27 @@ $('b-ph-add').onclick = function () {
 function renderApiStatus() {
   var p = DATA.photo || {};
   renderMyFoodsLine();
+  ['ak-keycard', 'ak-creditcard', 'ak-howto'].forEach(function (id) { $(id).style.display = p.shared ? 'none' : ''; });
+  $('pa-card').style.display = p.admin ? 'flex' : 'none';
   $('ak-status').innerHTML = '<p style="margin:0;font-weight:600">' + (p.key ? 'Key saved (…' + esc(p.last4 || '') + ')' : 'No key yet') + '</p><p class="muted" style="margin-top:4px">' + esc(photoLine(p)) + '</p>' +
     (p.since ? '<p class="muted" style="font-size:12px;margin-top:4px">Counting since ' + esc(p.since) + '.</p>' : '');
   $('ak-credit').value = p.credit != null ? (Math.round(Math.max(0, p.credit - p.spent) * 100) / 100).toFixed(2) : '';
 }
+function renderAccess(users) {
+  var opt = [['off', 'Off'], ['admin', 'Your key'], ['own', 'Their own key']];
+  $('pa-list').innerHTML = (users || []).map(function (u) {
+    return '<div class="item"><span class="grow">' + esc(u.name) + '</span><select data-pa="' + esc(u.user_id) + '" style="width:auto">' +
+      opt.map(function (o) { return '<option value="' + o[0] + '"' + (u.access === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
+  }).join('') || '<div class="item"><span class="muted">No other users yet.</span></div>';
+}
+$('pa-list').addEventListener('change', function (e) {
+  var id = e.target.getAttribute('data-pa'); if (!id) return;
+  call('photoAccess', { user_id_set: id, access: e.target.value }).then(function (o) { renderAccess(o.users); toast('Food photo access saved'); })
+    .catch(function (err) { toast(err.message, true); call('photoAccess', {}).then(function (o) { renderAccess(o.users); }).catch(function () {}); });
+});
 $('b-to-apikey').onclick = function () {
   renderApiStatus(); show('apikey');
+  if (DATA.photo && DATA.photo.admin) { $('pa-list').innerHTML = '<div class="item"><span class="muted">Loading…</span></div>'; call('photoAccess', {}).then(function (o) { renderAccess(o.users); }).catch(function (e) { toast(e.message, true); }); }
   call('photoSetup', {}).then(function (o) { DATA.photo = o.photo; renderApiStatus(); renderPhotoBal(); }).catch(function (e) { toast(e.message, true); });
 };
 function photoSetup(p, msg) {
