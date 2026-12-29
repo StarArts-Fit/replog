@@ -6,6 +6,10 @@
  * INVITE_CODE below is what a new person must enter once to create an account
  * (and what Ani enters once to set a login on the existing U001 record).
  * After any change: Deploy > Manage deployments > pencil > Version: New version > Deploy.
+ * Version 2026-12-29a: sugar. FoodLog columns N sugar_g (total) and O added_sugar_g (added automatically; older rows are not
+ *                      changed), su / as on every food entry, daily sugar in totals and Reports, goal type "Added sugar limit
+ *                      per day" (36 g suggested). Claude food key op 'sugar' sets sugar on saved rows by id.
+ *                      📷 photo: a sizes box, careful meat estimates, the biggest guess, and a question when a size is unclear.
  * Version 2026-12-21f: faster opening: read-only actions (init, history, food, getGoals, week) read each tab once
  *                      and reuse it (ROWS_MEMO); actions that write never use it.
  * Version 2026-12-21e: 📷 photo access. Only the admin (U001) has it by default; the admin turns it on per user
@@ -46,7 +50,7 @@
  *                      "Repeat last workout") and the last weight / reps / sets used on each machine.
  */
 
-const VERSION = '2026-12-21f';
+const VERSION = '2026-12-29a';
 const API_KEY = 'SET_BY_GITHUB_ACTION';   // = the invite code
 const SESSION_DAYS = 180;                                   // stay logged in this long per phone
 
@@ -211,6 +215,7 @@ function goalsFor(userId) {
       case 'Food kcal per day':       current = food.kcal; break;
       case 'Protein per day':         current = food.protein; break;
       case 'Fiber per day':           current = food.fiber; break;
+      case 'Added sugar limit per day': current = food.added; break;
       case 'Strength (load x reps)': {
         const m = String(g.notes || '').match(/^(M\d+)/), reps = Number((String(g.unit).match(/x\s*(\d+)/) || [])[1] || 0);
         if (m) {
@@ -234,7 +239,8 @@ function goalsFor(userId) {
 // b: goal_id (empty = new), goal_type, target_value, unit, start_value, by_date (yyyy-mm-dd), notes
 function saveGoal(b) {
   const types = ['Target body weight', 'Workouts per week', 'Active kcal per week', 'Active minutes per week',
-                 'Strength (load x reps)', 'Body fat %', 'Waist', 'Streak (weeks)', 'Food kcal per day', 'Protein per day', 'Fiber per day'];
+                 'Strength (load x reps)', 'Body fat %', 'Waist', 'Streak (weeks)', 'Food kcal per day', 'Protein per day', 'Fiber per day',
+                 'Added sugar limit per day'];
   if (types.indexOf(b.goal_type) < 0) return { ok: false, error: 'Pick a goal type.' };
   if (b.target_value === '' || isNaN(Number(b.target_value))) return { ok: false, error: 'Enter a target number.' };
   const byDate = b.by_date ? new Date(b.by_date + 'T12:00:00') : '';
@@ -1094,7 +1100,7 @@ function testAll() {
 /* ---------------- Food log ---------------- */
 // FoodLog tab: one row per thing eaten or drunk. Made automatically the first time it is used.
 // time is kept as text ("10:00 AM") so Sheets never turns it into a clock value.
-const FOOD_HEADERS = ['food_id', 'user_id', 'date', 'time', 'meal', 'food', 'amount', 'kcal', 'protein_g', 'how', 'notes', 'created', 'fiber_g'];
+const FOOD_HEADERS = ['food_id', 'user_id', 'date', 'time', 'meal', 'food', 'amount', 'kcal', 'protein_g', 'how', 'notes', 'created', 'fiber_g', 'sugar_g', 'added_sugar_g'];
 const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Drink'];
 
 function foodSheet() {
@@ -1109,13 +1115,16 @@ function foodSheet() {
     sh.getRange('H:H').setNumberFormat('0');
     sh.getRange('I:I').setNumberFormat('0.0');
     sh.getRange('L:L').setNumberFormat('yyyy-mm-dd h:mm am/pm');
-    sh.getRange('M:M').setNumberFormat('0.0');
+    sh.getRange('M:O').setNumberFormat('0.0');
   } else if (sh.getLastRow() === 0) {
     sh.getRange(1, 1, 1, FOOD_HEADERS.length).setValues([FOOD_HEADERS]).setFontWeight('bold');   // an empty FoodLog tab made by hand
-  } else if (sh.getLastColumn() < 13) {
-    // 2026-12-21b: fiber column added to a FoodLog tab made by an older version. Existing rows keep their values.
-    sh.getRange(1, 13).setValue('fiber_g').setFontWeight('bold');
-    sh.getRange('M:M').setNumberFormat('0.0');
+  } else if (sh.getLastColumn() < FOOD_HEADERS.length) {
+    // Fiber (M, 2026-12-21b) and sugar (N, O, 2026-12-29a) columns added to a FoodLog tab made by an older version.
+    // Only the missing headers are written; existing rows keep their values.
+    const from = Math.max(sh.getLastColumn(), 12) + 1, more = FOOD_HEADERS.slice(from - 1);
+    if (sh.getMaxColumns() < FOOD_HEADERS.length) sh.insertColumnsAfter(sh.getMaxColumns(), FOOD_HEADERS.length - sh.getMaxColumns());
+    sh.getRange(1, from, 1, more.length).setValues([more]).setFontWeight('bold');
+    sh.getRange(2, from, sh.getMaxRows() - 1, more.length).setNumberFormat('0.0');
   }
   return sh;
 }
@@ -1162,6 +1171,7 @@ function foodFor(userId, days) {
     id: r.food_id, d: Utilities.formatDate(r.date, tz, 'yyyy-MM-dd'), time: foodTime(r.time), meal: String(r.meal || ''),
     food: String(r.food || ''), amount: String(r.amount || ''), kcal: typeof r.kcal === 'number' ? r.kcal : null,
     p: typeof r.protein_g === 'number' ? r.protein_g : null, fb: typeof r.fiber_g === 'number' ? r.fiber_g : null,
+    su: typeof r.sugar_g === 'number' ? r.sugar_g : null, as: typeof r.added_sugar_g === 'number' ? r.added_sugar_g : null,
     how: String(r.how || ''), notes: String(r.notes || '')
   })).filter(r => r.d >= from).sort((a, b) => a.d !== b.d ? (a.d < b.d ? 1 : -1) : foodMinutes(a.time) - foodMinutes(b.time));
 }
@@ -1177,21 +1187,43 @@ function burnFor(userId, days) {
   });
   return out;
 }
+function sum1(list, k) { return Math.round(list.reduce((t, r) => t + (r[k] || 0), 0) * 10) / 10; }
 function foodToday(userId) {
   const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   const list = foodFor(userId, 1).filter(r => r.d === today);
   return { kcal: Math.round(list.reduce((t, r) => t + (r.kcal || 0), 0)), protein: Math.round(list.reduce((t, r) => t + (r.p || 0), 0)),
-           fiber: Math.round(list.reduce((t, r) => t + (r.fb || 0), 0) * 10) / 10 };
+           fiber: sum1(list, 'fb'), sugar: sum1(list, 'su'), added: sum1(list, 'as') };
 }
 
-// fiber from fb, fiber_g or fiber: a number, '' (blank) or undefined (not sent)
-function foodFiber(b) {
-  const x = b.fb !== undefined ? b.fb : b.fiber_g !== undefined ? b.fiber_g : b.fiber;
-  if (x === undefined || x === null) return undefined;
-  if (x === '') return '';
-  return Number(String(x).replace(/[^\d.]/g, '') || NaN);
+// Fiber, total sugar and added sugar (FoodLog columns M, N, O), all optional grams.
+const FOOD_EXTRAS = [
+  { keys: ['fb', 'fiber_g', 'fiber'], name: 'Fiber', max: 150 },
+  { keys: ['su', 'sugar_g', 'sugar'], name: 'Total sugar', max: 500 },
+  { keys: ['as', 'added_sugar_g', 'added_sugar'], name: 'Added sugar', max: 500 }
+];
+// [fiber, total sugar, added sugar] from b: each a number (one decimal), '' (blank) or undefined (not sent); or an error message
+function foodExtras(b) {
+  const res = [];
+  for (const x of FOOD_EXTRAS) {
+    const k = x.keys.find(q => b[q] !== undefined && b[q] !== null);
+    if (k === undefined) { res.push(undefined); continue; }
+    if (b[k] === '') { res.push(''); continue; }
+    const v = Number(String(b[k]).replace(/^~\s*|\s*g$/gi, '').trim() || NaN);
+    if (isNaN(v) || v < 0 || v > x.max) return x.name + ' should be 0 to ' + x.max + ' g.';
+    res.push(Math.round(v * 10) / 10);
+  }
+  return sugarError(res[1], res[2]) || res;
 }
-// Columns C to K in the Sheet's order, then fiber (column M) as the 10th item; or an error message
+// Added sugar is part of the total, so it can never be more.
+function sugarError(total, added) {
+  return typeof total === 'number' && typeof added === 'number' && added > total ? 'Added sugar (' + added + ' g) can\'t be more than total sugar (' + total + ' g).' : '';
+}
+// what is saved in M:O now, with the values that were sent put over it; or an error message
+function mergeExtras(saved, sent) {
+  const m = sent.map((v, i) => v === undefined ? saved[i] : v);
+  return sugarError(m[1], m[2]) || m;
+}
+// Columns C to K in the Sheet's order, then [fiber, total sugar, added sugar] as the 10th item; or an error message
 function foodRow(b) {
   const d = foodDate(b.d);
   if (!d) return 'Enter a date.';
@@ -1200,16 +1232,16 @@ function foodRow(b) {
   const kcal = num(b.kcal), p = num(b.p);
   if (kcal === '' || isNaN(kcal) || kcal < 0 || kcal > 5000) return 'Enter the calories (0 to 5,000).';
   if (p !== '' && (isNaN(p) || p < 0 || p > 400)) return 'Protein should be 0 to 400 g.';
-  const fb = foodFiber(b);
-  if (fb !== undefined && fb !== '' && (isNaN(fb) || fb < 0 || fb > 150)) return 'Fiber should be 0 to 150 g.';
+  const extras = foodExtras(b);
+  if (typeof extras === 'string') return extras;
   // a leading = + - @ would make Sheets read the text as a formula
   const txt = (x, n) => String(x || '').trim().slice(0, n).replace(/^[=+\-@]/, "'$&");
   return [d, foodTime(b.time), foodMeal(b.meal), txt(food, 120), txt(b.amount, 80), Math.round(kcal), p === '' ? '' : Math.round(p * 10) / 10,
-          txt(b.how, 40), txt(b.notes, 200), fb === undefined || fb === '' ? fb : Math.round(fb * 10) / 10];
+          txt(b.how, 40), txt(b.notes, 200), extras];
 }
 function newFoodId() { return 'F' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMddHHmmss') + '-' + Math.floor(Math.random() * 100000); }
 
-// b: id (empty = new), d, time, meal, food, amount, kcal, p, fb, how, notes. fb not sent: an edit keeps the saved fiber.
+// b: id (empty = new), d, time, meal, food, amount, kcal, p, fb, su, as, how, notes. fb, su or as not sent: an edit keeps the saved value.
 function saveFood(b) {
   const v = foodRow(b);
   if (typeof v === 'string') return { ok: false, error: v };
@@ -1218,10 +1250,12 @@ function saveFood(b) {
     const ids = sh.getRange(1, 1, sh.getLastRow(), 2).getValues();
     const i = ids.findIndex(r => r[0] === b.id && r[1] === b.user_id);
     if (i < 1) return { ok: false, error: 'That entry is no longer in the Sheet.' };
+    const ex = mergeExtras(sh.getRange(i + 1, 13, 1, 3).getValues()[0], v[9]);
+    if (typeof ex === 'string') return { ok: false, error: ex };
     sh.getRange(i + 1, 3, 1, 9).setValues([v.slice(0, 9)]);
-    if (v[9] !== undefined) sh.getRange(i + 1, 13).setValue(v[9]);
+    sh.getRange(i + 1, 13, 1, 3).setValues([ex]);
   } else {
-    addRow('FoodLog', [newFoodId(), b.user_id].concat(v.slice(0, 9)).concat([new Date(), v[9] === undefined ? '' : v[9]]), {}, { C: 'yyyy-mm-dd', L: 'yyyy-mm-dd h:mm am/pm' });
+    addRow('FoodLog', [newFoodId(), b.user_id].concat(v.slice(0, 9)).concat([new Date()], v[9].map(x => x === undefined ? '' : x)), {}, { C: 'yyyy-mm-dd', L: 'yyyy-mm-dd h:mm am/pm' });
   }
   SpreadsheetApp.flush();
   return { ok: true, food: foodFor(b.user_id, 14) };
@@ -1237,7 +1271,7 @@ function deleteFood(b) {
   return { ok: true, food: foodFor(b.user_id, 14) };
 }
 
-// b.rows: [{d, time, meal, food, amount, kcal, p, fb, how, notes}], up to 500 at a time (paste from Claude, or the one-time import).
+// b.rows: [{d, time, meal, food, amount, kcal, p, fb, su, as, how, notes}], up to 500 at a time (paste from Claude, or the one-time import).
 // A row with the same date, time, food and kcal as one already saved is skipped, so pasting twice adds nothing.
 function importFood(b) {
   const list = Array.isArray(b.rows) ? b.rows.slice(0, 500) : [];
@@ -1254,7 +1288,7 @@ function importFood(b) {
     const k = key(Utilities.formatDate(v[0], tz, 'yyyy-MM-dd'), v[1], String(v[3]).replace(/^'/, ''), v[5]);
     if (seen[k]) { skipped++; return; }
     seen[k] = true;
-    add.push([newFoodId() + i, b.user_id].concat(v.slice(0, 9)).concat([new Date(), v[9] === undefined ? '' : v[9]]));
+    add.push([newFoodId() + i, b.user_id].concat(v.slice(0, 9)).concat([new Date()], v[9].map(x => x === undefined ? '' : x)));
   });
   if (add.length) {
     const sh = sheet('FoodLog'), r0 = sh.getLastRow() + 1;
@@ -1282,6 +1316,7 @@ function claudeKey(userId) {
 }
 
 // b: key, op = 'add' (rows) | 'list' (days, default 7) | 'update' (row with id) | 'delete' (id) | 'fiber' (items: [{id, fb}])
+//    | 'sugar' (items: [{id, su, as}]: total and added sugar)
 function claudeFood(b) {
   const h = sha(String(b.key || '')).replace(/[^A-Za-z0-9]/g, '');
   const userId = b.key ? PropertiesService.getScriptProperties().getProperty('ck_' + h) : null;
@@ -1295,30 +1330,33 @@ function claudeFood(b) {
     if (op === 'add') r = importFood({ user_id: userId, rows: b.rows });
     else if (op === 'update') r = saveFood(Object.assign({}, b.row || {}, { user_id: userId, id: String((b.row || {}).id || '') || 'none' }));
     else if (op === 'delete') r = deleteFood({ user_id: userId, id: b.id });
-    else if (op === 'fiber') r = setFiber(userId, b.items);
+    else if (op === 'fiber' || op === 'sugar') r = setExtras(userId, b.items);
     else if (op === 'myfoods') r = myFoods(userId, b);
-    else return { ok: false, error: 'Unknown op. Use add, list, update, delete, fiber or myfoods.' };
+    else return { ok: false, error: 'Unknown op. Use add, list, update, delete, fiber, sugar or myfoods.' };
     if (r.ok) { delete r.food; r.today = foodToday(userId); }
     return r;
   } finally { lock.releaseLock(); }
 }
 
-// Sets only the fiber (column M) of saved rows: items [{id, fb}], up to 500. Used to fill in fiber for older entries.
-function setFiber(userId, items) {
+// Sets only fiber / sugar (columns M to O) of saved rows: items [{id, fb, su, as}], up to 500; a value not sent stays as it is.
+// Used to fill in older entries.
+function setExtras(userId, items) {
   const list = Array.isArray(items) ? items.slice(0, 500) : [];
   if (!list.length) return { ok: false, error: 'Nothing to change.' };
   const sh = foodSheet(), last = sh.getLastRow();
   if (last < 2) return { ok: false, error: 'No food entries yet.' };
-  const ids = sh.getRange(2, 1, last - 1, 2).getValues(), col = sh.getRange(2, 13, last - 1, 1).getValues();
+  const ids = sh.getRange(2, 1, last - 1, 2).getValues(), cols = sh.getRange(2, 13, last - 1, 3).getValues();
   const at = {}; ids.forEach((r, i) => { if (r[1] === userId) at[r[0]] = i; });
   let changed = 0; const missing = [];
   list.forEach(x => {
-    const i = at[String(x && x.id)], fb = foodFiber(x || {});
+    const i = at[String(x && x.id)];
     if (i === undefined) { missing.push(String(x && x.id)); return; }
-    if (fb === undefined || (fb !== '' && (isNaN(fb) || fb < 0 || fb > 150))) { missing.push(String(x.id) + ' (fiber not understood)'); return; }
-    col[i][0] = fb === '' ? '' : Math.round(fb * 10) / 10; changed++;
+    const sent = foodExtras(x);
+    const m = typeof sent === 'string' ? sent : sent.every(v => v === undefined) ? 'nothing to set' : mergeExtras(cols[i], sent);
+    if (typeof m === 'string') { missing.push(x.id + ' (' + m + ')'); return; }
+    cols[i] = m; changed++;
   });
-  if (changed) { sh.getRange(2, 13, last - 1, 1).setValues(col); SpreadsheetApp.flush(); }
+  if (changed) { sh.getRange(2, 13, last - 1, 3).setValues(cols); SpreadsheetApp.flush(); }
   return { ok: true, changed: changed, missing: missing.slice(0, 20) };
 }
 
@@ -1470,14 +1508,19 @@ function myFoods(userId, b) {
 }
 
 const PHOTO_SYSTEM = [
-  'You estimate calories, protein and fiber from a photo of food or drink for a food log.',
+  'You estimate calories, protein, fiber and sugar from a photo of food or drink for a food log.',
   'List each clearly different food or drink as its own item (for example rice, curry, beans and yogurt on one plate are four items). A mixed salad can be one item, with its dressing as a separate item.',
   'meal: one of Breakfast, Lunch, Dinner, Snack, Drink. Use the time given: Breakfast before about 10:30 AM, Lunch until about 3 PM, Snack from 3 to 5 PM, Dinner after that; Drink for a drink on its own.',
   'food: a short name. amount: a household measure, for example "1/2 cup", "2 slices", "1 tbsp", "~150 g".',
-  'kcal: a whole number for the amount shown. protein_g and fiber_g (dietary fiber): grams, at most one decimal.',
+  'kcal: a whole number for the amount shown. protein_g, fiber_g (dietary fiber), sugar_g (total sugar) and added_sugar_g: grams, at most one decimal.',
+  'added_sugar_g is the part of sugar_g that was added (table sugar, honey, syrup, sweetened sauces, jelly, desserts, soft drinks). Sugar that is naturally in whole fruit, vegetables, plain milk and plain yogurt is not added. It is never more than sugar_g.',
   'Estimate portions from plate size, utensils and hands. Assume level teaspoons and tablespoons unless told heaped. Assume typical home cooking oil unless the food looks fried.',
+  'Meat, fish and poultry are the easiest to overestimate. Count the pieces, judge the size of each, leave out bone, skin that was not eaten and gravy, and estimate low rather than high. A 2-inch bone-in piece of chicken in a Kerala curry has only about 0.75 oz (21 g) of cooked meat, about 40 kcal. In notes give the piece count and the cooked meat weight you used.',
+  'If the user gives sizes, they are exact: use them instead of what the photo suggests.',
   'If a nutrition label is visible, use it and say so in notes.',
   'The user may add a note (portion, what it is, what was not eaten). The note overrides what the photo suggests.',
+  'biggest_guess: the one item whose size or recipe you are least sure of and that could change the calories most (usually the meat), with what you assumed, for example "Chicken curry: 2 small bone-in pieces, about 1.5 oz of meat, 80 kcal". Empty if there are no items.',
+  'question: when a size is unclear and could change the total by more than about 50 kcal, one short question the user can answer in inches, pieces, tablespoons, cups or ladles. Otherwise empty. Still give your best estimate, and do not ask again about something the user already answered.',
   'assumptions: one or two short sentences on what you assumed that most changes the calories. If there is no food or drink in the photo, return no items and say so in assumptions.',
   'source: "my food" when you used one of the user\'s own foods listed below, "label" when you used a visible nutrition label, otherwise "photo".',
   'The user may then correct you (what the food is, how much, what was not eaten, or numbers they changed). Each correction overrides the photo and your earlier answer: give the whole revised list again, every item, not only the changed ones.'
@@ -1485,7 +1528,7 @@ const PHOTO_SYSTEM = [
 // The user's own foods go after the fixed instructions (so those stay the same from photo to photo).
 function photoSystem(userId) {
   const mf = myFoodsText(userId);
-  return PHOTO_SYSTEM + (mf ? '\n\nThe user\'s own foods, with label values. When the photo or a correction matches one, use its numbers scaled to the amount eaten:\n' + mf : '');
+  return PHOTO_SYSTEM + (mf ? '\n\nThe user\'s own foods, with label values. When the photo or a correction matches one, use its numbers scaled to the amount eaten (estimate any value a line does not give, such as sugar):\n' + mf : '');
 }
 
 const PHOTO_SCHEMA = {
@@ -1493,16 +1536,17 @@ const PHOTO_SCHEMA = {
   properties: {
     items: { type: 'array', items: { type: 'object', properties: {
       meal: { type: 'string', enum: MEALS }, food: { type: 'string' }, amount: { type: 'string' },
-      kcal: { type: 'integer' }, protein_g: { type: 'number' }, fiber_g: { type: 'number' }, notes: { type: 'string' },
+      kcal: { type: 'integer' }, protein_g: { type: 'number' }, fiber_g: { type: 'number' },
+      sugar_g: { type: 'number' }, added_sugar_g: { type: 'number' }, notes: { type: 'string' },
       source: { type: 'string', enum: ['photo', 'my food', 'label'] }
-    }, required: ['meal', 'food', 'amount', 'kcal', 'protein_g', 'fiber_g', 'notes', 'source'], additionalProperties: false } },
-    assumptions: { type: 'string' }
+    }, required: ['meal', 'food', 'amount', 'kcal', 'protein_g', 'fiber_g', 'sugar_g', 'added_sugar_g', 'notes', 'source'], additionalProperties: false } },
+    biggest_guess: { type: 'string' }, question: { type: 'string' }, assumptions: { type: 'string' }
   },
-  required: ['items', 'assumptions'],
+  required: ['items', 'biggest_guess', 'question', 'assumptions'],
   additionalProperties: false
 };
 
-// b: image (base64 JPEG), media_type, note, d (yyyy-mm-dd), time ("h:mm AM"),
+// b: image (base64 JPEG), media_type, sizes (portion sizes from the user), note, d (yyyy-mm-dd), time ("h:mm AM"),
 //    history: earlier turns of this photo [{a: Claude's answer as JSON text, fix: the user's correction}], oldest first
 function foodPhoto(userId, b) {
   if (photoAccessOf(userId) === 'off') return noPhoto();
@@ -1513,6 +1557,7 @@ function foodPhoto(userId, b) {
   if (!img || img.length > 5000000) return { ok: false, error: 'Send a photo (under about 3 MB).' };
   const mt = ['image/jpeg', 'image/png', 'image/webp'].indexOf(b.media_type) >= 0 ? b.media_type : 'image/jpeg';
   const text = 'Date ' + String(b.d || '').slice(0, 10) + ', time ' + String(b.time || 'not given').slice(0, 10) + '.' +
+    (b.sizes ? '\nSizes from me (exact): ' + String(b.sizes).slice(0, 300) : '') +
     (b.note ? '\nNote from me: ' + String(b.note).slice(0, 300) : '') + '\nEstimate what is in this photo.';
   // A correction: the photo and first question again, then each earlier answer and the user's correction to it.
   // The photo turn is marked for caching, so a follow-up costs less than a new photo.
@@ -1560,13 +1605,14 @@ function foodPhoto(userId, b) {
   const t = (o.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
   let out;
   try { out = JSON.parse(t); } catch (e) { return { ok: false, error: 'Claude\'s answer could not be read. Try again.', photo: photoStatus(userId) }; }
+  const gr = (v, max) => Math.max(0, Math.min(max, Math.round((Number(v) || 0) * 10) / 10));
   const items = (out.items || []).slice(0, 20).map(x => ({
     meal: MEALS.indexOf(x.meal) >= 0 ? x.meal : foodMeal(x.meal), food: String(x.food || '').slice(0, 120), amount: String(x.amount || '').slice(0, 80),
     kcal: Math.max(0, Math.min(5000, Math.round(Number(x.kcal) || 0))), protein_g: Math.max(0, Math.min(400, Math.round((Number(x.protein_g) || 0) * 10) / 10)),
-    fiber_g: Math.max(0, Math.min(150, Math.round((Number(x.fiber_g) || 0) * 10) / 10)),
+    fiber_g: gr(x.fiber_g, 150), sugar_g: gr(x.sugar_g, 500), added_sugar_g: Math.min(gr(x.added_sugar_g, 500), gr(x.sugar_g, 500)),
     notes: String(x.notes || '').slice(0, 200), source: ['photo', 'my food', 'label'].indexOf(x.source) >= 0 ? x.source : 'photo'
   })).filter(x => x.food);
-  return { ok: true, items: items, raw: t.slice(0, 8000), assumptions: String(out.assumptions || '').slice(0, 400), cost: Math.round(cost * 10000) / 10000, model: o.model || PHOTO_MODEL, photo: photoStatus(userId) };
+  return { ok: true, items: items, raw: t.slice(0, 8000), biggest_guess: String(out.biggest_guess || '').slice(0, 300), question: String(out.question || '').slice(0, 300), assumptions: String(out.assumptions || '').slice(0, 400), cost: Math.round(cost * 10000) / 10000, model: o.model || PHOTO_MODEL, photo: photoStatus(userId) };
 }
 
 function photoError(userId, code, o) {
