@@ -6,6 +6,8 @@
  * INVITE_CODE below is what a new person must enter once to create an account
  * (and what Ani enters once to set a login on the existing U001 record).
  * After any change: Deploy > Manage deployments > pencil > Version: New version > Deploy.
+ * Version 2026-12-31a: watch answers start on their own line and end with the time they were sent, so an old message left on
+ *                      the watch is easy to spot. A late message from an earlier activity can no longer replace the running one.
  * Version 2026-12-29a: sugar. FoodLog columns N sugar_g (total) and O added_sugar_g (added automatically; older rows are not
  *                      changed), su / as on every food entry, daily sugar in totals and Reports, goal type "Added sugar limit
  *                      per day" (36 g suggested). Claude food key op 'sugar' sets sugar on saved rows by id.
@@ -50,7 +52,7 @@
  *                      "Repeat last workout") and the last weight / reps / sets used on each machine.
  */
 
-const VERSION = '2026-12-29a';
+const VERSION = '2026-12-31a';
 const API_KEY = 'SET_BY_GITHUB_ACTION';   // = the invite code
 const SESSION_DAYS = 180;                                   // stay logged in this long per phone
 
@@ -75,8 +77,9 @@ function doGet(e) {
 function doPost(e) {
   let b;
   try { b = JSON.parse(e.postData.contents); } catch (err) { return out({ ok: false, error: 'bad request' }); }
-  // Apple Watch shortcut: {action:'watch', key, cmd} -> a short plain-text answer for the watch screen
-  if (b.action === 'watch') return ContentService.createTextOutput(watchCmd(b.key, b.cmd)).setMimeType(ContentService.MimeType.TEXT);
+  // Apple Watch shortcut: {action:'watch', key, cmd} -> a short plain-text answer for the watch screen.
+  // It starts with a line break, so text the shortcut puts in front of it ("Do you want to continue?") doesn't run into it.
+  if (b.action === 'watch') return ContentService.createTextOutput('\n' + watchCmd(b.key, b.cmd)).setMimeType(ContentService.MimeType.TEXT);
   // Claude adds food you send it as a photo or text: {action:'claudeFood', key, op, ...}. The key works for food entries only.
   if (b.action === 'claudeFood') return out(claudeFood(b));
   return ContentService.createTextOutput(api(b.token, b.action, b.payload))
@@ -1013,6 +1016,8 @@ function liveSync(b) {
   if (b.clear) { if (cur && (!b.aid || cur.aid === b.aid)) livePut(userId, null); return { ok: true }; }
   const L = b.live;
   if (!L || !L.aid) return { ok: false, error: 'no activity' };
+  // A slow message about an earlier activity (or a second open copy of the app) must not replace the newer one the watch is using.
+  if (cur && cur.aid !== L.aid && Number((L.base || {}).t) < Number((cur.base || {}).t)) return { ok: true, old: true, events: L.events || [], now: Date.now() };
   if (!cur || cur.aid !== L.aid) cur = { aid: L.aid, name: L.name, split: !!L.split, base: L.base, events: [] };
   const have = {};
   cur.events.forEach(e => have[e.id] = true);
@@ -1060,10 +1065,10 @@ function watchCmd(key, cmd) {
       livePut(userId, L);
       st = liveReplay(L, now);
     }
-    // Answer = 3 short lines, NEXT step first so it can be read at a glance:
-    //   NEXT ▶ Start set 2  /  ✓ Set 1 done · resting  /  Shoulder Press · 3:05
+    // Answer = short lines, NEXT step first so it can be read at a glance:
+    //   NEXT ▶ Start set 2  /  ✓ Set 1 done · resting  /  Shoulder Press · 3:05  /  Sent 1:47 PM
     const active = clockText(st.work + st.rest);
-    const tail = L.name + ' · ' + active;
+    const tail = L.name + ' · ' + active + '\nSent ' + Utilities.formatDate(new Date(now), Session.getScriptTimeZone(), 'h:mm a');
     const say = (next, did) => 'NEXT ' + next + '\n' + did + '\n' + tail;
     const setNo = st.setsDone + (st.phase === 'work' ? 1 : 0);
     if (st.ended) return 'NEXT 📱 Save on phone\n■ Ended' + (L.split ? ' · ' + st.setsDone + ' sets' : '') + '\n' + tail;
